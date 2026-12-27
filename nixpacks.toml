@@ -6,3 +6,8 @@ NIXPACKS_NODE_VERSION = "22"
 
 [phases.setup]
 nixpkgsArchive = "51ad838b03a05b1de6f9f2a0fffecee64a9788ee"
+
+# Coolify mounts /app/.next/cache and /app/node_modules/.cache across deploys.
+# Clear those two paths, then run the package build (which clears them again).
+[phases.build]
+cmds = ["node scripts/clear-build-cache.mjs", "pnpm run build"]
