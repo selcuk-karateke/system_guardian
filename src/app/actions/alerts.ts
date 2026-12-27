@@ -4,6 +4,7 @@ import { eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { alerts } from "@/db/schema";
+import { requireSettingsWrite } from "@/lib/auth/require-role";
 
 function revalidateAlertViews(alertId?: string) {
   revalidatePath("/");
@@ -16,6 +17,8 @@ function revalidateAlertViews(alertId?: string) {
 export async function dismissAlert(
   alertId: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, error: gate.message };
   const [row] = await db.select().from(alerts).where(eq(alerts.id, alertId)).limit(1);
   if (!row) return { ok: false, error: "Alert nicht gefunden" };
   if (row.resolvedAt) return { ok: true };
@@ -34,6 +37,8 @@ export async function dismissAlert(
 }
 
 export async function dismissAllOpenAlerts(): Promise<{ ok: boolean; count: number }> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, count: 0 };
   const [countRow] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(alerts)

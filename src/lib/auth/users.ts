@@ -15,9 +15,13 @@ export type AuthUserRow = {
   source: "env" | "db" | "both";
 };
 
-function parseRole(raw: string | null | undefined): AuthRole {
+export function parseRole(raw: string | null | undefined): AuthRole | null {
   if (raw === "viewer" || raw === "operator" || raw === "admin") return raw;
-  return "admin";
+  return null;
+}
+
+export function isAuthRole(raw: string): raw is AuthRole {
+  return parseRole(raw) != null;
 }
 
 export async function ensureAuthUserRow(
@@ -44,6 +48,12 @@ export async function syncEnvUsersToDb(): Promise<void> {
   }
 }
 
+export async function authUserExists(username: string): Promise<boolean> {
+  if (getAuthUsers().has(username)) return true;
+  const row = await getAuthUser(username);
+  return Boolean(row);
+}
+
 export async function listAuthUsers(): Promise<AuthUserRow[]> {
   await syncEnvUsersToDb().catch(() => null);
   const envMap = getAuthUsers();
@@ -57,7 +67,7 @@ export async function listAuthUsers(): Promise<AuthUserRow[]> {
     const inEnv = envMap.has(username);
     out.push({
       username,
-      role: parseRole(row?.role),
+      role: parseRole(row?.role) ?? (inEnv ? "admin" : "viewer"),
       totpEnabled: Boolean(row?.totpEnabled && row.totpSecretEnc),
       hasDbPassword: Boolean(row?.passwordHash),
       source: inEnv && row?.passwordHash ? "both" : inEnv ? "env" : "db",
@@ -151,6 +161,9 @@ export async function createDbUser(input: {
   if (input.password.length < 10) {
     return { ok: false, message: "Passwort mind. 10 Zeichen" };
   }
+  if (!isAuthRole(input.role)) {
+    return { ok: false, message: "Ungültige Rolle" };
+  }
   const existing = await getAuthUser(username);
   if (existing?.passwordHash || getAuthUsers().has(username)) {
     return { ok: false, message: "User existiert bereits" };
@@ -202,7 +215,10 @@ export async function deleteDbUser(username: string): Promise<{
 
 export async function getUserRole(username: string): Promise<AuthRole> {
   const row = await getAuthUser(username);
-  return parseRole(row?.role);
+  const parsed = parseRole(row?.role);
+  if (parsed) return parsed;
+  if (getAuthUsers().has(username)) return "admin";
+  return "viewer";
 }
 
 export function roleCanWriteSettings(role: AuthRole): boolean {

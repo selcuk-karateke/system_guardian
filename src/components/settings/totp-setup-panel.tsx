@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   confirmTotpSetupAction,
-  disableTotpAction,
   startTotpSetupAction,
   type TotpSetupState,
 } from "@/app/actions/auth";
@@ -32,7 +31,7 @@ export function TotpSetupPanel({
           {totpEnabled ? (
             <span className="text-emerald-400">2FA aktiv</span>
           ) : (
-            <span className="text-amber-400">2FA aus</span>
+            <span className="text-amber-400">2FA Pflicht — noch nicht eingerichtet</span>
           )}
         </p>
       </div>
@@ -99,48 +98,9 @@ export function TotpSetupPanel({
       )}
 
       {totpEnabled && (
-        <form
-          className="grid gap-2 sm:grid-cols-2 max-w-lg"
-          action={(fd) => {
-            startTransition(async () => {
-              const next = await disableTotpAction(fd);
-              setState(next);
-              if (next.ok && !next.error) router.refresh();
-            });
-          }}
-        >
-          <label className="space-y-1 text-xs text-zinc-400">
-            Passwort
-            <input
-              name="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              className={fieldClass}
-            />
-          </label>
-          <label className="space-y-1 text-xs text-zinc-400">
-            Authenticator-Code
-            <input
-              name="totp"
-              required
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              className={fieldClass}
-            />
-          </label>
-          <div className="sm:col-span-2">
-            <Button
-              type="submit"
-              size="sm"
-              variant="outline"
-              className="text-amber-300 border-amber-800"
-              disabled={pending}
-            >
-              2FA deaktivieren
-            </Button>
-          </div>
-        </form>
+        <p className="text-xs text-zinc-500">
+          2FA ist Pflicht und kann nicht deaktiviert werden.
+        </p>
       )}
 
       {state?.error && (

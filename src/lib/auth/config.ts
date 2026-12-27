@@ -25,8 +25,18 @@ export function getAuthUsers(): Map<string, string> {
   return users;
 }
 
+/** Auth is on when AUTH_SECRET is set. Users may live in ENV and/or the DB. */
 export function isAuthEnabled(): boolean {
-  return !!getAuthSecret() && getAuthUsers().size > 0;
+  return !!getAuthSecret();
+}
+
+export function isProductionRuntime(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+/** Production must not serve the UI or APIs without AUTH_SECRET. */
+export function isProductionAuthMisconfigured(): boolean {
+  return isProductionRuntime() && !isAuthEnabled();
 }
 
 export function verifyCredentials(

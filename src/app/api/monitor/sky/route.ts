@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getLiveSky } from "@/lib/geo/live-sky";
+import { requireApiSession } from "@/lib/auth/require-role";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,6 +10,9 @@ export const dynamic = "force-dynamic";
  * Server-cached; client polls ~15s.
  */
 export async function GET() {
+  const gate = await requireApiSession();
+  if (!gate.ok) return gate.response;
+
   try {
     const sky = await getLiveSky();
     return NextResponse.json(sky, {

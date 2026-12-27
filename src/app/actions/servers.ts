@@ -118,6 +118,8 @@ export async function createServerAction(formData: FormData): Promise<ServerActi
 export async function rotateAgentTokenAction(
   serverId: string,
 ): Promise<ServerActionResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   if (!serverId) return { ok: false, message: "serverId fehlt" };
   try {
     const minted = await rotateAgentToken(serverId);
@@ -170,6 +172,8 @@ export async function installAgentViaSshAction(
 export async function updateServerSshAction(
   formData: FormData,
 ): Promise<ServerActionResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   const serverId = String(formData.get("serverId") ?? "");
   if (!serverId) return { ok: false, message: "serverId fehlt" };
 
@@ -212,6 +216,8 @@ export async function updateServerSshAction(
 export async function updateServerCoolifyAction(
   formData: FormData,
 ): Promise<ServerActionResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   const serverId = String(formData.get("serverId") ?? "");
   if (!serverId) return { ok: false, message: "serverId fehlt" };
 
@@ -245,6 +251,8 @@ export async function updateServerCoolifyAction(
 export async function updateServerBackupAction(
   formData: FormData,
 ): Promise<ServerActionResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   const serverId = String(formData.get("serverId") ?? "");
   if (!serverId) return { ok: false, message: "serverId fehlt" };
 
@@ -285,6 +293,8 @@ export async function updateServerBackupAction(
 export async function alignServerWithSshHostAction(
   serverId: string,
 ): Promise<ServerActionResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   const sshHost = process.env.SSH_HOST?.trim();
   if (!sshHost) {
     return { ok: false, message: "SSH_HOST ist nicht gesetzt" };
@@ -312,6 +322,8 @@ export async function alignServerWithSshHostAction(
 export async function deactivateServerAction(
   serverId: string,
 ): Promise<ServerActionResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   try {
     const active = await listActiveServers();
     if (active.length <= 1) {
