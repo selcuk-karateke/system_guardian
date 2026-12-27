@@ -26,6 +26,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/src/db/migrations ./src/db/migrations
 COPY --chown=nextjs:nodejs scripts/migrate-prod.mjs ./scripts/migrate-prod.mjs
 COPY --chown=nextjs:nodejs scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
+# Next standalone tracing omits drizzle-orm and only partially copies postgres.
+# migrate-prod.mjs imports both packages at container start.
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/drizzle-orm ./node_modules/drizzle-orm
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/postgres ./node_modules/postgres
 RUN chmod +x /app/scripts/docker-entrypoint.sh
 
 USER nextjs
