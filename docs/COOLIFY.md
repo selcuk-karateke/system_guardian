@@ -32,7 +32,7 @@ Copy from `.env.example`. **Required in production:**
 
 SSH targets are **not** configured via `SSH_HOST` ENV. Add servers in **Settings → Server** (credentials encrypted in DB).
 
-Without `AUTH_SECRET` + user, the UI stays **open** (dev only — never in production).
+Production fails closed without `AUTH_SECRET`. Login is password plus mandatory TOTP.
 
 ### Auth
 

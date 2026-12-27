@@ -12,6 +12,11 @@ import {
   resolveCoolifyApi,
 } from "@/lib/servers-coolify";
 import { getDefaultServerId, listActiveServers } from "@/lib/servers";
+import {
+  requireAuthenticatedUser,
+  requireSettingsWrite,
+} from "@/lib/auth/require-role";
+import { roleCanWriteSettings } from "@/lib/auth/users";
 
 export type ProtectActionResult = EnqueueResult | { ok: false; message: string };
 
@@ -42,17 +47,28 @@ export async function getProtectStatusAction(
   coolifyRedeployConfigured: boolean;
   coolifyApiUrl: string | null;
 }> {
+  const gate = await requireAuthenticatedUser();
+  if (!gate.ok) {
+    return {
+      autoBlockEnabled: false,
+      backupTriggerEnabled: false,
+      backupTriggerCommand: null,
+      coolifyRedeployConfigured: false,
+      coolifyApiUrl: null,
+    };
+  }
   const id = await resolveServerId(serverId);
   const [backup, coolify] = await Promise.all([
     resolveBackupConfig(id),
     resolveCoolifyApi(id),
   ]);
+  const canWrite = roleCanWriteSettings(gate.role);
   return {
     autoBlockEnabled: isAutoBlockEnabled(),
     backupTriggerEnabled: Boolean(backup.triggerCommand),
-    backupTriggerCommand: backup.triggerCommand || null,
+    backupTriggerCommand: canWrite ? backup.triggerCommand || null : null,
     coolifyRedeployConfigured: Boolean(coolify),
-    coolifyApiUrl: coolify?.url ?? null,
+    coolifyApiUrl: canWrite ? (coolify?.url ?? null) : null,
   };
 }
 
@@ -60,6 +76,8 @@ export async function getProtectStatusAction(
 export async function triggerBackupAction(
   serverId?: string,
 ): Promise<ProtectActionResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   try {
     const id = await resolveServerId(serverId);
     return enqueueBackgroundJob(
@@ -84,6 +102,8 @@ export async function triggerCoolifyRedeployAction(
   resourceUuid: string,
   serverId?: string,
 ): Promise<ProtectActionResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   try {
     const id = await resolveServerId(serverId);
     const ready = await isCoolifyRedeployConfiguredForServer(id);

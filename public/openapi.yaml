@@ -12,6 +12,8 @@ info:
     - Agent ingest/install/bundle: öffentlich (Ingest mit per-server Agent-Token)
     - History: Dashboard-Session (Cookie), wenn Auth aktiv ist
     - Jobs: Dashboard-Session (Cookie), wenn Auth aktiv ist
+    - Login: `POST /api/auth/login` (Passwort, dann TOTP; Pending-Cookie)
+    - Logout: `POST /api/auth/logout`
   contact:
     name: System Guardian Ops
 servers:
@@ -24,6 +26,7 @@ tags:
   - name: History
   - name: Jobs
   - name: Agent
+  - name: Auth
 paths:
   /api/health:
     get:
@@ -328,6 +331,48 @@ paths:
           description: Ungültiges from/to
         "401":
           description: Unauthorized (wenn Auth aktiv)
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Dashboard-Login (Passwort, dann Pflicht-TOTP)
+      description: |
+        Schritt `password`: Username + Passwort. Bei Erfolg Pending-Cookie `sg_mfa_pending`.
+        Schritt `totp`: Authenticator-Code; Username nur aus dem Pending-Cookie.
+        Schritt `enroll` / `enroll-confirm`: 2FA-Einrichtung nach Passwort, wenn noch nicht aktiv.
+      operationId: postAuthLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                step:
+                  type: string
+                  enum: [password, totp, enroll, enroll-confirm]
+                username:
+                  type: string
+                password:
+                  type: string
+                totp:
+                  type: string
+                next:
+                  type: string
+      responses:
+        "200":
+          description: MFA nötig, Enrollment nötig, oder Session gesetzt
+        "401":
+          description: Ungültige Zugangsdaten oder fehlendes Pending-Cookie
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Session- und Pending-Cookie löschen
+      operationId: postAuthLogout
+      responses:
+        "200":
+          description: Abgemeldet
 
 components:
   securitySchemes:

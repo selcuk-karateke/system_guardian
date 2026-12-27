@@ -17,6 +17,7 @@ import { getDefaultServerId } from "@/lib/servers";
 import { syncTrivyAlertsFromStore } from "@/lib/trivy/alerts";
 import { mockScanContainerImage, scanContainerImage } from "@/lib/trivy/scan";
 import { clearAllTrivyScans } from "@/lib/trivy/store";
+import { requireSettingsWrite } from "@/lib/auth/require-role";
 
 function revalidateTrivyViews() {
   revalidatePath("/docker");
@@ -38,6 +39,8 @@ export async function runContainerTrivyScan(
   serverId?: string,
   coolifyUuid?: string | null,
 ): Promise<TrivyJobResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   try {
     const id = serverId || (await getDefaultServerId());
     return enqueueBackgroundJob(
@@ -94,6 +97,8 @@ export async function runContainerTrivyScan(
 export async function syncTrivyAlertsAction(
   serverId?: string,
 ): Promise<{ ok: boolean; alertCount: number; message: string }> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, alertCount: 0, message: gate.message };
   try {
     const id = serverId || (await getDefaultServerId());
     const alerts = await syncTrivyAlertsFromStore(id);
@@ -118,6 +123,8 @@ export async function syncTrivyAlertsAction(
 export async function runTrivyBatchNowAction(
   serverId?: string,
 ): Promise<TrivyJobResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   try {
     const id = serverId || (await getDefaultServerId());
     return enqueueBackgroundJob(
@@ -160,6 +167,8 @@ export async function runTrivyBatchNowAction(
 export async function resetTrivyStateAction(
   serverId?: string,
 ): Promise<{ ok: boolean; message: string }> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   try {
     const id = serverId || (await getDefaultServerId());
     const cleared = await clearAllTrivyScans();

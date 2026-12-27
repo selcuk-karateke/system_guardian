@@ -28,7 +28,7 @@ Required for production:
 | `CHECK_MODE=ssh` | Live SSH checks (compose default may be `mock` for local tryouts) |
 | `APP_URL` | Links in notifications |
 
-Without `AUTH_*`, the UI stays open — **dev only**.
+`AUTH_SECRET` is required. Production fails closed without it (UI and APIs return 503; `/api/health` stays up). Login is password plus mandatory TOTP.
 
 2. Start:
 

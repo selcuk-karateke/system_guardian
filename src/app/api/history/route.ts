@@ -5,11 +5,15 @@ import {
   getCheckRunsInRange,
   getPointInTimeChecks,
 } from "@/lib/history/timeline";
+import { requireApiSession } from "@/lib/auth/require-role";
 
 export async function GET(req: NextRequest) {
+  const gate = await requireApiSession();
+  if (!gate.ok) return gate.response;
+
   const fromParam = req.nextUrl.searchParams.get("from");
   const toParam = req.nextUrl.searchParams.get("to");
-  const module = req.nextUrl.searchParams.get("module") ?? undefined;
+  const moduleFilter = req.nextUrl.searchParams.get("module") ?? undefined;
   const serverId = req.nextUrl.searchParams.get("server") ?? undefined;
   const mode = req.nextUrl.searchParams.get("mode") ?? "range";
 
@@ -22,7 +26,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Invalid from/to" }, { status: 400 });
   }
 
-  const filters = { from, to, module, serverId };
+  const filters = { from, to, module: moduleFilter, serverId };
 
   if (mode === "point") {
     const point = await getPointInTimeChecks(to, serverId);
@@ -38,7 +42,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     from: from.toISOString(),
     to: to.toISOString(),
-    module,
+    module: moduleFilter,
     server: serverId,
     checks,
     changes,

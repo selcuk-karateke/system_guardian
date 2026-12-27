@@ -11,6 +11,7 @@ import { runDockerCheck } from "@/lib/checks/docker";
 import { enqueueBackgroundJob } from "@/lib/jobs/enqueue";
 import type { EnqueueResult } from "@/lib/jobs/types";
 import { getDefaultServerId, listActiveServers } from "@/lib/servers";
+import { requireSettingsWrite } from "@/lib/auth/require-role";
 
 function revalidateDashboards() {
   revalidatePath("/");
@@ -22,9 +23,11 @@ function revalidateDashboards() {
   revalidatePath("/servers", "layout");
 }
 
-export type TriggerResult = EnqueueResult & {
-  modules?: { module: string; status: string }[];
-};
+export type TriggerResult =
+  | (EnqueueResult & {
+      modules?: { module: string; status: string }[];
+    })
+  | { ok: false; message: string };
 
 async function activeServerIds(): Promise<string[]> {
   const rows = await listActiveServers();
@@ -33,6 +36,8 @@ async function activeServerIds(): Promise<string[]> {
 }
 
 export async function triggerServerChecks(): Promise<TriggerResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   return enqueueBackgroundJob(
     { kind: "checks_server", label: "Server-Checks" },
     async () => {
@@ -49,6 +54,8 @@ export async function triggerServerChecks(): Promise<TriggerResult> {
 }
 
 export async function triggerSecurityChecks(): Promise<TriggerResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   return enqueueBackgroundJob(
     { kind: "checks_security", label: "Security-Checks" },
     async () => {
@@ -65,6 +72,8 @@ export async function triggerSecurityChecks(): Promise<TriggerResult> {
 }
 
 export async function triggerAllChecks(): Promise<TriggerResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   return enqueueBackgroundJob(
     { kind: "checks_all", label: "Alle Checks" },
     async () => {
@@ -85,6 +94,8 @@ export async function triggerAllChecks(): Promise<TriggerResult> {
 export async function triggerDockerRefresh(
   serverId?: string,
 ): Promise<TriggerResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   const ids = serverId ? [serverId] : await activeServerIds();
   return enqueueBackgroundJob(
     {

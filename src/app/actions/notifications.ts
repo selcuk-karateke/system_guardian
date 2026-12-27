@@ -12,6 +12,7 @@ import {
   updateSmtpSettings,
   updateTelegramSettings,
 } from "@/lib/notifications/config";
+import { requireSettingsWrite } from "@/lib/auth/require-role";
 
 export type TestNotificationResult = {
   ok: boolean;
@@ -31,6 +32,8 @@ function revalidateNotificationViews() {
 export async function updateTelegramSettingsAction(
   formData: FormData,
 ): Promise<NotificationSettingsResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   try {
     await updateTelegramSettings({
       chatId: String(formData.get("chatId") ?? ""),
@@ -50,6 +53,8 @@ export async function updateTelegramSettingsAction(
 export async function updateDiscordSettingsAction(
   formData: FormData,
 ): Promise<NotificationSettingsResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   try {
     await updateDiscordSettings({
       webhookUrl: String(formData.get("webhookUrl") ?? ""),
@@ -68,6 +73,8 @@ export async function updateDiscordSettingsAction(
 export async function updateSmtpSettingsAction(
   formData: FormData,
 ): Promise<NotificationSettingsResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   try {
     const portRaw = String(formData.get("port") ?? "").trim();
     await updateSmtpSettings({
@@ -90,6 +97,8 @@ export async function updateSmtpSettingsAction(
 }
 
 export async function testTelegramNotification(): Promise<TestNotificationResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   const result = await sendTelegramWithDetail(
     "✅ <b>System Guardian Test</b>\nTelegram-Benachrichtigung funktioniert.",
   );
@@ -103,6 +112,8 @@ export async function testTelegramNotification(): Promise<TestNotificationResult
 }
 
 export async function testDiscordNotification(): Promise<TestNotificationResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   const result = await sendDiscordWithDetail(
     "System Guardian Test\nDiscord-Webhook funktioniert.",
     {
@@ -120,6 +131,8 @@ export async function testDiscordNotification(): Promise<TestNotificationResult>
 }
 
 export async function testDailyReportPreview(): Promise<TestNotificationResult> {
+  const gate = await requireSettingsWrite();
+  if (!gate.ok) return { ok: false, message: gate.message };
   const sample = [
     "Global: HEALTHY",
     "CPU 12% | RAM 45% | Disk 63%",

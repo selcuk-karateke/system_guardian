@@ -156,7 +156,7 @@ Alles in `.env` / Coolify Env (Vorlage: `.env.example`).
 |-------|-----------|
 | Zielhost | `CHECK_MODE`, `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` / `_PATH` |
 | Cron-Schutz | `CRON_SECRET` |
-| Dashboard-Login | `AUTH_SECRET`, `AUTH_USERNAME`/`PASSWORD` oder `AUTH_USERS` |
+| Dashboard-Login | `AUTH_SECRET` plus User (ENV oder DB); Passwort und Pflicht-TOTP |
 | Bot-API | `API_SECRET` → `GET /api/status` |
 | Notify | `TELEGRAM_*`, `DISCORD_WEBHOOK_URL`, `SMTP_*` |
 | Schwellen | `THRESHOLD_CPU_*`, `THRESHOLD_RAM_*`, `THRESHOLD_DISK_*`, … |

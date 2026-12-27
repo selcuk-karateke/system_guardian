@@ -45,11 +45,12 @@ export default async function SettingsPage() {
 
   const sessionUser = await getSessionUser();
   await syncEnvUsersToDb().catch(() => null);
-  const role = sessionUser ? await getUserRole(sessionUser) : "admin";
+  const role = sessionUser ? await getUserRole(sessionUser) : "viewer";
   const totpEnabled = sessionUser
     ? await isTotpRequired(sessionUser).catch(() => false)
     : false;
-  const users = await listAuthUsers().catch(() => []);
+  const canManageUsers = Boolean(sessionUser && roleCanManageUsers(role));
+  const users = canManageUsers ? await listAuthUsers().catch(() => []) : [];
 
   const [notificationStatus, protect] = await Promise.all([
     getNotificationPublicStatus().catch(() => ({
@@ -73,6 +74,12 @@ export default async function SettingsPage() {
   const checkMode = getCheckMode();
   const sshHost = null;
   const canWrite = roleCanWriteSettings(role);
+  if (!canWrite) {
+    serverRows = serverRows.map((s) => ({
+      ...s,
+      backupTriggerCommand: null,
+    }));
+  }
 
   return (
     <div className="space-y-6">
@@ -106,7 +113,7 @@ export default async function SettingsPage() {
           <UsersAdminPanel
             users={users}
             currentUser={sessionUser ?? ""}
-            canManage={sessionUser ? roleCanManageUsers(role) : false}
+            canManage={canManageUsers}
           />
         </CollapsibleCard>
       </div>

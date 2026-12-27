@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSessionUser } from "@/lib/auth/session";
+import { requireAuthenticatedUser } from "@/lib/auth/require-role";
 import { normalizeUiLayout, type UiLayout } from "@/lib/ui-layout";
 import {
   getUiLayoutForUser,
@@ -14,10 +14,11 @@ export type UiLayoutActionResult = { ok: boolean; message: string };
 export async function saveUiLayoutAction(
   layout: UiLayout | Partial<UiLayout>,
 ): Promise<UiLayoutActionResult> {
-  const user = await getSessionUser();
-  if (!user) {
-    return { ok: false, message: "Nicht angemeldet — Layout lokal speichern" };
+  const gate = await requireAuthenticatedUser();
+  if (!gate.ok) {
+    return { ok: false, message: gate.message };
   }
+  const user = gate.username;
   try {
     const prev = await getUiLayoutForUser(user);
     const merged = normalizeUiLayout({
