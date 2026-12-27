@@ -10,7 +10,12 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+ARG DATABASE_URL
+ARG CHECK_MODE=mock
+ENV DATABASE_URL=$DATABASE_URL
+ENV CHECK_MODE=$CHECK_MODE
 RUN npm run build
+RUN rm -rf /app/.next/cache /app/node_modules/.cache
 
 FROM base AS runner
 WORKDIR /app
@@ -30,7 +35,9 @@ COPY --chown=nextjs:nodejs scripts/docker-entrypoint.sh ./scripts/docker-entrypo
 # migrate-prod.mjs imports both packages at container start.
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/drizzle-orm ./node_modules/drizzle-orm
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/postgres ./node_modules/postgres
-RUN chmod +x /app/scripts/docker-entrypoint.sh
+# Drop files that tracing or the build context can leak into standalone.
+RUN rm -rf /app/.env /app/.env.local /app/.env.production /app/.next/cache /app/src/app /app/src/lib /app/src/components \
+  && chmod +x /app/scripts/docker-entrypoint.sh
 
 USER nextjs
 EXPOSE 3000

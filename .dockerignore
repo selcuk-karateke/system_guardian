@@ -1,0 +1,37 @@
+# Dependencies and build output — recreated inside the image
+node_modules
+.next
+out
+build
+coverage
+.turbo
+.cache
+**/.cache
+
+# VCS / editor / CI
+.git
+.gitignore
+.cursor
+.github
+.vscode
+
+# Secrets and local env
+.env
+.env.*
+!.env.example
+secrets
+*.pem
+id_ed25519
+id_rsa
+
+# Not needed for the production image
+experiments
+agent
+docs/*
+!docs/backlog.json
+*.md
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.DS_Store
