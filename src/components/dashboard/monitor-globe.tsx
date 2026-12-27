@@ -49,11 +49,14 @@ import {
 } from "@/lib/geo/astro";
 import {
   GLOBE_ALT,
-  GLOBE_RAY_PAD_FRAC,
   visualFlightElev,
   visualOrbitRadius,
 } from "@/lib/geo/globe-altitude";
-
+import {
+  applyCanvasBox,
+  measureSquareLayout,
+  rayPadFor,
+} from "@/lib/geo/globe-overlay-layout";
 type Status = "healthy" | "warning" | "critical";
 
 type Props = {
@@ -134,7 +137,7 @@ function rimAlong(
 }
 /** Great-circle attack → home samples + mid-arc lift above the surface. */
 const ARC_STEPS = 48;
-/** Mid-arc lift — needs RAY_PAD_FRAC so limbs aren't canvas-clipped. */
+/** Mid-arc lift — needs ray canvas pad so limbs aren't clipped. */
 const ARC_BULGE = 0.1;
 const ARC_MAX = 14;
 /** Match marker ray stroke weight. */
@@ -156,11 +159,6 @@ function tipFade(t: number): number {
   if (u > 0.88) return (1 - u) / 0.12;
   return 1;
 }
-/**
- * Rays canvas pad vs land box (must match CSS inset on .monitor-hud-globe-rays).
- * Must fit compressed GEO + symbolic sun (~1.49R × GLOBE_SCALE).
- */
-const RAY_PAD_FRAC = GLOBE_RAY_PAD_FRAC;
 
 const WEB_CSS = "rgb(180 245 255)";
 const SESSION_CSS = "rgb(90 255 140)";
@@ -690,6 +688,7 @@ function drawInfraRoutes(
   scale: number,
   pad: number,
   layers: RouteLayers,
+  sizeMul = 1,
 ): void {
   const cx = pad + css / 2;
   const cy = pad + css / 2;
@@ -727,7 +726,7 @@ function drawInfraRoutes(
       });
     }
 
-    ctx.lineWidth = style.width * (hot ? 1.85 : 1);
+    ctx.lineWidth = style.width * (hot ? 1.85 : 1) * sizeMul;
     ctx.strokeStyle = style.css;
     const alphaMul = hot ? 1 : layers.hoverRouteId ? (isPipe ? 0.4 : 0.28) : 1;
     for (let i = 0; i < projected.length - 1; i++) {
@@ -739,7 +738,13 @@ function drawInfraRoutes(
       if (along < 0.04) continue;
       // Pipelines: floor depth so warn yellow stays visible over land dots.
       const d = isPipe ? Math.max(0.62, depth) : depth;
-      ctx.globalAlpha = style.alpha * d * along * alphaMul * (hot ? 1.35 : 1);
+      ctx.globalAlpha =
+        style.alpha *
+        d *
+        along *
+        alphaMul *
+        (hot ? 1.35 : 1) *
+        Math.min(1.35, 0.75 + sizeMul * 0.25);
       ctx.beginPath();
       ctx.moveTo(a.sx, a.sy);
       ctx.lineTo(b.sx, b.sy);
@@ -757,6 +762,7 @@ function drawPlates(
   scale: number,
   pad: number,
   layers: RouteLayers,
+  sizeMul = 1,
 ): void {
   if (!layers.showPlates) return;
   const cx = pad + css / 2;
@@ -794,7 +800,7 @@ function drawPlates(
       });
     }
 
-    ctx.lineWidth = style.width * (hot ? 1.9 : 1);
+    ctx.lineWidth = style.width * (hot ? 1.9 : 1) * sizeMul;
     for (let i = 0; i < projected.length - 1; i++) {
       const a = projected[i]!;
       const b = projected[i + 1]!;
@@ -803,7 +809,12 @@ function drawPlates(
       const along = tipFade((a.t + b.t) * 0.5);
       if (along < 0.04) continue;
       ctx.globalAlpha =
-        style.alpha * Math.max(0.55, depth) * along * dim * (hot ? 1.4 : 1);
+        style.alpha *
+        Math.max(0.55, depth) *
+        along *
+        dim *
+        (hot ? 1.4 : 1) *
+        Math.min(1.35, 0.75 + sizeMul * 0.25);
       ctx.beginPath();
       ctx.moveTo(a.sx, a.sy);
       ctx.lineTo(b.sx, b.sy);
@@ -955,40 +966,108 @@ function deadReckonAircraft(
   };
 }
 
-function drawPlaneMark(
+/** Silhouette in local (forward, right) — flat on the globe tangent plane. */
+const PLANE_POLY: [number, number][] = [
+  [1.55, 0],
+  [0.35, 0.22],
+  [0.15, 1.15],
+  [-0.05, 1.15],
+  [0.05, 0.28],
+  [-0.85, 0.18],
+  [-1.15, 0.55],
+  [-1.35, 0.5],
+  [-1.15, 0.12],
+  [-1.45, 0],
+  [-1.15, -0.12],
+  [-1.35, -0.5],
+  [-1.15, -0.55],
+  [-0.85, -0.18],
+  [0.05, -0.28],
+  [-0.05, -1.15],
+  [0.15, -1.15],
+  [0.35, -0.22],
+];
+
+/**
+ * Aircraft glued to the sphere: lies in the local tangent plane.
+ * Face-on → top-down silhouette; am Limbus (links/rechts) → flach/kantig.
+ */
+function drawPlaneOnGlobe(
   ctx: CanvasRenderingContext2D,
-  sx: number,
-  sy: number,
-  dx: number,
-  dy: number,
-  size: number,
+  rot: Float32Array,
+  cx: number,
+  cy: number,
+  R: number,
+  lat: number,
+  lon: number,
+  elev: number,
+  trackDeg: number | null,
+  sizePx: number,
   alpha: number,
 ): void {
-  const len = Math.hypot(dx, dy);
-  let ux = dx;
-  let uy = dy;
-  if (len < 0.4) {
-    ux = 0;
-    uy = -1;
+  const [nx, ny, nz] = attackToXyz(lat, lon);
+  const ox = nx * elev;
+  const oy = ny * elev;
+  const oz = nz * elev;
+
+  let fx: number;
+  let fy: number;
+  let fz: number;
+  if (trackDeg != null) {
+    const [la, lo] = trackLookahead(lat, lon, trackDeg);
+    const [ax, ay, az] = elevXyz(la, lo, elev);
+    let dx = ax - ox;
+    let dy = ay - oy;
+    let dz = az - oz;
+    const d = dx * nx + dy * ny + dz * nz;
+    dx -= nx * d;
+    dy -= ny * d;
+    dz -= nz * d;
+    const fl = Math.hypot(dx, dy, dz) || 1;
+    fx = dx / fl;
+    fy = dy / fl;
+    fz = dz / fl;
   } else {
-    ux /= len;
-    uy /= len;
+    // Arbitrary tangent when track unknown
+    let dx = -ny;
+    let dy = nx;
+    let dz = 0;
+    const fl = Math.hypot(dx, dy, dz);
+    if (fl < 1e-6) {
+      dx = 0;
+      dy = -nz;
+      dz = ny;
+    }
+    const fl2 = Math.hypot(dx, dy, dz) || 1;
+    fx = dx / fl2;
+    fy = dy / fl2;
+    fz = dz / fl2;
   }
-  const px = -uy;
-  const py = ux;
-  const s = size;
+
+  // right = radial × forward (wing tip)
+  let rx = ny * fz - nz * fy;
+  let ry = nz * fx - nx * fz;
+  let rz = nx * fy - ny * fx;
+  const rl = Math.hypot(rx, ry, rz) || 1;
+  rx /= rl;
+  ry /= rl;
+  rz /= rl;
+
+  const s = sizePx / Math.max(1, R);
+
   ctx.globalAlpha = alpha;
   ctx.beginPath();
-  ctx.moveTo(sx + ux * s * 1.6, sy + uy * s * 1.6);
-  ctx.lineTo(
-    sx - ux * s * 0.9 + px * s * 0.7,
-    sy - uy * s * 0.9 + py * s * 0.7,
-  );
-  ctx.lineTo(sx - ux * s * 0.55, sy - uy * s * 0.55);
-  ctx.lineTo(
-    sx - ux * s * 0.9 - px * s * 0.7,
-    sy - uy * s * 0.9 - py * s * 0.7,
-  );
+  for (let i = 0; i < PLANE_POLY.length; i++) {
+    const [f, latw] = PLANE_POLY[i]!;
+    const wx = ox + (fx * f + rx * latw) * s;
+    const wy = oy + (fy * f + ry * latw) * s;
+    const wz = oz + (fz * f + rz * latw) * s;
+    const [x, y] = mulRot(rot, wx, wy, wz);
+    const sx = cx + x * R;
+    const sy = cy - y * R;
+    if (i === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  }
   ctx.closePath();
   ctx.fill();
 }
@@ -999,21 +1078,6 @@ function flightXyz(
   tMs: number,
 ): [number, number, number] {
   const t = flightProgress(flight, tMs);
-  const [ax, ay, az] = attackToXyz(flight.from[0], flight.from[1]);
-  const [bx, by, bz] = attackToXyz(flight.to[0], flight.to[1]);
-  const [x, y, z] = slerpUnit(ax, ay, az, bx, by, bz, t);
-  const elev =
-    FLIGHT_STYLE.elev + FLIGHT_STYLE.bulge * Math.sin(Math.PI * t);
-  return [x * elev, y * elev, z * elev];
-}
-
-/** Sample just ahead for heading (screen triangle). */
-function flightXyzAhead(
-  flight: GlobeFlight,
-  tMs: number,
-): [number, number, number] {
-  const sign = flightHeadingSign(flight, tMs);
-  const t = Math.min(1, Math.max(0, flightProgress(flight, tMs) + sign * 0.012));
   const [ax, ay, az] = attackToXyz(flight.from[0], flight.from[1]);
   const [bx, by, bz] = attackToXyz(flight.to[0], flight.to[1]);
   const [x, y, z] = slerpUnit(ax, ay, az, bx, by, bz, t);
@@ -1042,12 +1106,14 @@ function drawFlights(
   layers: RouteLayers,
   liveFlights: LiveAircraft[] | null,
   liveFlightsAtMs: number | null = null,
+  sizeMul = 1,
 ): void {
   if (!layers.showFlights) return;
   const cx = pad + css / 2;
   const cy = pad + css / 2;
   const R = (css / 2) * scale;
   const style = FLIGHT_STYLE;
+  const planeSize = style.size * sizeMul;
 
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -1088,13 +1154,17 @@ function drawFlights(
         ctx.lineTo(sx - (dx / wake) * 7, sy - (dy / wake) * 7);
         ctx.stroke();
       }
-      drawPlaneMark(
+      drawPlaneOnGlobe(
         ctx,
-        sx,
-        sy,
-        dx,
-        dy,
-        style.size * (hot ? 1.55 : 1.05),
+        rot,
+        cx,
+        cy,
+        R,
+        pos.lat,
+        pos.lon,
+        softElev,
+        ac.track,
+        planeSize * (hot ? 1.55 : 1.05),
         style.alpha * depth * (hot ? 1 : dim ? 0.2 : 0.92),
       );
     }
@@ -1145,23 +1215,45 @@ function drawFlights(
   }
 
   for (const flight of GLOBE_FLIGHTS) {
-    const [px, py, pz] = flightXyz(flight, tMs);
-    const [x, y, z] = mulRot(rot, px, py, pz);
+    const t = flightProgress(flight, tMs);
+    const [ax0, ay0, az0] = attackToXyz(flight.from[0], flight.from[1]);
+    const [bx0, by0, bz0] = attackToXyz(flight.to[0], flight.to[1]);
+    const [ux, uy, uz] = slerpUnit(ax0, ay0, az0, bx0, by0, bz0, t);
+    // Approximate lat/lon from unit vector (match lonLatToXyz: z=-sin(lon))
+    const lat = (Math.asin(Math.max(-1, Math.min(1, uy))) * 180) / Math.PI;
+    const lon = (Math.atan2(-uz, ux) * 180) / Math.PI;
+    const elev =
+      FLIGHT_STYLE.elev + FLIGHT_STYLE.bulge * Math.sin(Math.PI * t);
+    const [x, y, z] = mulRot(rot, ux * elev, uy * elev, uz * elev);
     const depth = arcDepthFade(z);
     if (depth < 0.1) continue;
-    const sx = cx + x * R;
-    const sy = cy - y * R;
-    const [ax, ay, az] = flightXyzAhead(flight, tMs);
-    const [hx, hy] = mulRot(rot, ax, ay, az);
+    const sign = flightHeadingSign(flight, tMs);
+    const t2 = Math.min(1, Math.max(0, t + sign * 0.012));
+    const [ux2, uy2, uz2] = slerpUnit(ax0, ay0, az0, bx0, by0, bz0, t2);
+    const lat2 = (Math.asin(Math.max(-1, Math.min(1, uy2))) * 180) / Math.PI;
+    const lon2 = (Math.atan2(-uz2, ux2) * 180) / Math.PI;
+    // Bearing from (lat,lon) → (lat2,lon2)
+    const dLon = ((lon2 - lon) * Math.PI) / 180;
+    const φ1 = (lat * Math.PI) / 180;
+    const φ2 = (lat2 * Math.PI) / 180;
+    const yb = Math.sin(dLon) * Math.cos(φ2);
+    const xb =
+      Math.cos(φ1) * Math.sin(φ2) -
+      Math.sin(φ1) * Math.cos(φ2) * Math.cos(dLon);
+    const track = (Math.atan2(yb, xb) * 180) / Math.PI;
     const hot = layers.hoverFlightId === flight.id;
     const dim = layers.hoverFlightId != null && !hot;
-    drawPlaneMark(
+    drawPlaneOnGlobe(
       ctx,
-      sx,
-      sy,
-      cx + hx * R - sx,
-      cy - hy * R - sy,
-      style.size * (hot ? 1.55 : 1),
+      rot,
+      cx,
+      cy,
+      R,
+      lat,
+      lon,
+      elev,
+      track,
+      planeSize * (hot ? 1.55 : 1),
       style.alpha * depth * (hot ? 1 : dim ? 0.22 : 0.9),
     );
   }
@@ -1240,6 +1332,7 @@ function drawSatellites(
   tMs: number,
   layers: RouteLayers,
   liveSats: LiveSatellite[] | null,
+  sizeMul = 1,
 ): void {
   if (!layers.showSats) return;
   const cx = pad + css / 2;
@@ -1268,7 +1361,9 @@ function drawSatellites(
           ? style.r * 0.85
           : sat.kind === "meo"
             ? style.r * 0.95
-            : style.r * 1.15) * (hot ? 1.55 : 1);
+            : style.r * 1.15) *
+        (hot ? 1.55 : 1) *
+        sizeMul;
       ctx.globalAlpha = style.alpha * depth * (hot ? 1 : dim ? 0.22 : 0.8);
       ctx.fillStyle = style.css;
       ctx.beginPath();
@@ -1296,7 +1391,8 @@ function drawSatellites(
       );
     const dim = layers.hoverSatId != null && !hotPlane;
     ctx.strokeStyle = style.css;
-    ctx.lineWidth = hotPlane ? 1.35 : plane.kind === "geo" ? 1.05 : 0.7;
+    ctx.lineWidth =
+      (hotPlane ? 1.35 : plane.kind === "geo" ? 1.05 : 0.7) * sizeMul;
     let started = false;
     let firstSx = 0;
     let firstSy = 0;
@@ -1351,7 +1447,9 @@ function drawSatellites(
         ? style.r * 1.35
         : sat.planeId
           ? style.r * 0.72
-          : style.r) * (hot ? 1.55 : 1);
+          : style.r) *
+      (hot ? 1.55 : 1) *
+      sizeMul;
     ctx.globalAlpha = style.alpha * depth * (hot ? 1 : dim ? 0.25 : 0.85);
     ctx.fillStyle = style.css;
     ctx.beginPath();
@@ -1584,6 +1682,7 @@ function drawAstro(
   layers: RouteLayers,
   date: Date,
   nightWashMul = 1,
+  sizeMul = 1,
 ): void {
   if (!layers.showAstro) return;
   const cx = pad + css / 2;
@@ -1635,7 +1734,7 @@ function drawAstro(
     const hot = layers.hoverAstroId === item.body.id;
     const dim = layers.hoverAstroId != null && !hot;
     const alpha = depth * (hot ? 1 : dim ? 0.28 : 0.95);
-    const rad = item.r * (hot ? 1.35 : 1);
+    const rad = item.r * (hot ? 1.35 : 1) * sizeMul;
 
     // Bloom
     ctx.globalAlpha = 0.28 * alpha;
@@ -1777,14 +1876,24 @@ function drawRayStubs(
   liveSats: LiveSatellite[] | null = null,
   date = new Date(),
   readability: GlobeReadability = globeReadability(css),
+  originX = 0,
+  originY = 0,
 ): void {
-  const pad = css * RAY_PAD_FRAC;
+  const pad = rayPadFor(css);
   const full = css + pad * 2;
   const w = Math.max(1, Math.round(full * dpr));
   if (ctx.canvas.width !== w || ctx.canvas.height !== w) {
     ctx.canvas.width = w;
     ctx.canvas.height = w;
   }
+  // Re-assert after bitmap resize — keep square centered in the globe wrap.
+  applyCanvasBox(
+    ctx.canvas,
+    originX - pad,
+    originY - pad,
+    full,
+    full,
+  );
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, w, w);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2081,7 +2190,7 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
       return Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
     };
 
-    /** Map pointer into layout (pre-CSS-scale) space for hit-testing. */
+    /** Map pointer into the square land box (pre-CSS-scale, minus ox/oy). */
     const pointerInLayout = (e: PointerEvent) => {
       if (!wrap) return { x: -1, y: -1 };
       const rect = wrap.getBoundingClientRect();
@@ -2089,8 +2198,10 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
       const layoutW = wrap.offsetWidth || 1;
       const layoutH = wrap.offsetHeight || 1;
       return {
-        x: ((e.clientX - rect.left) / rect.width) * layoutW,
-        y: ((e.clientY - rect.top) / rect.height) * layoutH,
+        x:
+          ((e.clientX - rect.left) / rect.width) * layoutW - layoutOx,
+        y:
+          ((e.clientY - rect.top) / rect.height) * layoutH - layoutOy,
       };
     };
 
@@ -2146,8 +2257,10 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
         lastTipId = id;
         void tipEl.offsetWidth;
       }
-      const left = Math.min(css - 12, Math.max(12, tipX));
-      const top = Math.min(css - 12, Math.max(12, tipY - 22));
+      const left =
+        layoutOx + Math.min(css - 12, Math.max(12, tipX));
+      const top =
+        layoutOy + Math.min(css - 12, Math.max(12, tipY - 22));
       tipEl.style.left = `${left}px`;
       tipEl.style.top = `${top}px`;
       tipEl.dataset.show = "1";
@@ -2318,20 +2431,35 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
     }
 
     let lastCss = 0;
+    let layoutOx = 0;
+    let layoutOy = 0;
     const syncSize = () => {
-      // Cap DPR — 4K×2 wrecks fill-rate; snap css to avoid 1px resize thrash/flicker
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const raw = canvas.clientWidth || canvas.offsetWidth || 1;
-      const css =
-        lastCss > 0 && Math.abs(raw - lastCss) < 1.5 ? lastCss : Math.round(raw);
-      lastCss = css;
-      const px = Math.max(1, Math.round(css * dpr));
+      // Measure the globe wrap — not the canvas (intrinsic size lies at high DPR).
+      const host = wrap ?? canvas;
+      const layout = measureSquareLayout(host, lastCss);
+      lastCss = layout.css;
+      layoutOx = layout.ox;
+      layoutOy = layout.oy;
+      const { css, dpr, landPx: px } = layout;
+
       if (canvas.width !== px || canvas.height !== px) {
         canvas.width = px;
         canvas.height = px;
         gl.viewport(0, 0, px, px);
       }
-      return { css, dpr, px };
+      applyCanvasBox(canvas, layout.ox, layout.oy, css, css);
+
+      const pad = rayPadFor(css);
+      const full = css + pad * 2;
+      applyCanvasBox(
+        rayCanvas,
+        layout.ox - pad,
+        layout.oy - pad,
+        full,
+        full,
+      );
+
+      return { css, dpr, px, ox: layout.ox, oy: layout.oy };
     };
 
     const syncRipples = (now: number) => {
@@ -2427,7 +2555,7 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
       if (frameTime - lastFrameAt < minFrameMs) return;
       lastFrameAt = frameTime;
 
-      const { css, dpr } = syncSize();
+      const { css, dpr, ox, oy } = syncSize();
       const now = frameTime;
 
       syncRipples(now);
@@ -2635,6 +2763,8 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
         liveSatsRef.current,
         nowDate,
         readability,
+        ox,
+        oy,
       );
     };
 

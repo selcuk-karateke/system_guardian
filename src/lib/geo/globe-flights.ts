@@ -23,7 +23,7 @@ export const FLIGHT_STYLE = {
   css: "rgb(74 222 128)",
   alpha: 0.95,
   corridorAlpha: 0.22,
-  size: 4.6,
+  size: 5.2,
   elev: (GLOBE_ALT.flightMin + GLOBE_ALT.flightMax) / 2,
   bulge: 0.012,
 };

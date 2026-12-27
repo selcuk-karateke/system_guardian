@@ -6,8 +6,16 @@ import { MonitorGlobe, type MonitorGlobeHandle } from "./monitor-globe";
 import { MonitorLiveActionSuffix } from "./monitor-live-action";
 import { MonitorMatrixRain } from "./monitor-matrix-rain";
 import { MonitorModeSwitch } from "./monitor-mode-switch";
+import {
+  MonitorRingEq,
+  type MonitorRingEqHandle,
+} from "./monitor-ring-eq";
 import type { GlobeTint } from "@/lib/geo/attack-markers";
 import type { LiveSkyPayload } from "@/lib/geo/live-sky";
+import { GlobeAudioTap } from "@/lib/audio/globe-audio";
+
+/** Half-circle spectrum; draw mirrors left/right (~3° visual steps). */
+const EQ_BARS = 60;
 
 type Props = {
   globalStatus: "healthy" | "warning" | "critical";
@@ -63,13 +71,19 @@ export function MonitorGlobeStage({
   homeMarker = null,
 }: Props) {
   const globeRef = useRef<MonitorGlobeHandle>(null);
+  const eqRef = useRef<MonitorRingEqHandle>(null);
+  const spectrumRef = useRef(new Float32Array(EQ_BARS));
+  const [viewportLabel, setViewportLabel] = useState("");
   const [showCables, setShowCables] = useState(true);
   const [showPipelines, setShowPipelines] = useState(true);
   const [showPlates, setShowPlates] = useState(true);
   const [showSats, setShowSats] = useState(true);
   const [showFlights, setShowFlights] = useState(true);
   const [showAstro, setShowAstro] = useState(true);
+  const [audioOn, setAudioOn] = useState(false);
+  const [audioErr, setAudioErr] = useState<string | null>(null);
   const [sky, setSky] = useState<LiveSkyPayload | null>(null);
+  const audioTapRef = useRef<GlobeAudioTap | null>(null);
 
   useEffect(() => {
     let dead = false;
@@ -89,6 +103,67 @@ export function MonitorGlobeStage({
       window.clearInterval(id);
     };
   }, []);
+
+  useEffect(() => {
+    const update = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const dpr = Math.round((window.devicePixelRatio || 1) * 100) / 100;
+      setViewportLabel(
+        dpr === 1 ? `${w}×${h}` : `${w}×${h} · ${dpr}×`,
+      );
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+
+  useEffect(() => {
+    if (!audioOn) {
+      audioTapRef.current?.stop();
+      audioTapRef.current = null;
+      eqRef.current?.clear();
+      return;
+    }
+
+    let dead = false;
+    let raf = 0;
+    const tap = new GlobeAudioTap();
+    const eq = eqRef.current;
+    audioTapRef.current = tap;
+    const spectrum = spectrumRef.current;
+
+    void (async () => {
+      try {
+        await tap.start();
+        if (dead) {
+          tap.stop();
+          return;
+        }
+        const loop = () => {
+          if (dead) return;
+          tap.tick();
+          tap.fillSpectrum(spectrum);
+          eq?.draw(spectrum);
+          raf = requestAnimationFrame(loop);
+        };
+        raf = requestAnimationFrame(loop);
+      } catch {
+        if (!dead) {
+          setAudioErr("Mikro-Zugriff verweigert");
+          setAudioOn(false);
+        }
+      }
+    })();
+
+    return () => {
+      dead = true;
+      cancelAnimationFrame(raf);
+      tap.stop();
+      if (audioTapRef.current === tap) audioTapRef.current = null;
+      eq?.clear();
+    };
+  }, [audioOn]);
 
   const liveFlights =
     sky?.flightsSource === "live" && sky.flights.length > 0
@@ -141,7 +216,12 @@ export function MonitorGlobeStage({
       <div className="monitor-hud">
         <MonitorMatrixRain status={globalStatus} />
         <div className="monitor-hud-grid" />
-        <div className="monitor-hud-rings monitor-hud-rings--focus">
+        <div
+          className="monitor-hud-rings monitor-hud-rings--focus"
+          data-audio={audioOn ? "1" : "0"}
+        >
+          {/* EQ behind globe — Ampel color, bars only outside the rim */}
+          <MonitorRingEq ref={eqRef} status={globalStatus} />
           <MonitorGlobe
             ref={globeRef}
             status={globalStatus}
@@ -175,10 +255,12 @@ export function MonitorGlobeStage({
               {checkMode === "ssh" ? " · LIVE" : ""}
               {skyLive}
               {openskyCredits}
+              {audioOn ? " · MUSIK" : ""}
               <MonitorLiveActionSuffix />
             </div>
             <div className="monitor-host">
               {hostLabel} — {hostIp}
+              {audioErr ? ` · ${audioErr}` : ""}
             </div>
             <div className="monitor-globe-layers" role="group" aria-label="Layer">
               {LAYERS.map((layer) => (
@@ -195,6 +277,20 @@ export function MonitorGlobeStage({
                   {layer.label}
                 </button>
               ))}
+              <button
+                type="button"
+                className="monitor-globe-layer monitor-globe-layer--audio"
+                data-on={audioOn ? "1" : "0"}
+                aria-pressed={audioOn}
+                title="Musik · Mikrofon → Equalizer auf den drei Ringen"
+                onClick={() => {
+                  setAudioErr(null);
+                  setAudioOn((v) => !v);
+                }}
+              >
+                <span className="monitor-globe-layer-dot" aria-hidden />
+                Musik
+              </button>
             </div>
           </div>
           <div className="monitor-top-right">
@@ -211,6 +307,11 @@ export function MonitorGlobeStage({
             </Link>
           </div>
         </header>
+        {viewportLabel ? (
+          <div className="monitor-globe-res" aria-hidden>
+            {viewportLabel}
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -225,6 +225,7 @@
   height: 84%;
   transform: translate(-50%, -50%);
   transform-origin: center center;
+  z-index: 1;
   /* Decorative BG / screensaver — never capture input */
   pointer-events: none;
   /* no overflow:hidden — ray stubs must stick out past the surface */
@@ -431,6 +432,18 @@
   border-color: color-mix(in oklab, var(--layer) 50%, transparent);
 }
 
+.monitor-globe-layer--audio {
+  --layer: rgb(244 114 182);
+  border-color: color-mix(in oklab, var(--layer) 28%, transparent);
+  color: var(--layer);
+}
+
+.monitor-globe-layer--audio[data-on="1"] {
+  background: color-mix(in oklab, var(--layer) 14%, transparent);
+  border-color: color-mix(in oklab, var(--layer) 50%, transparent);
+  box-shadow: 0 0 14px color-mix(in oklab, var(--layer) 35%, transparent);
+}
+
 .monitor-globe-layer:hover {
   opacity: 1;
 }
@@ -495,6 +508,22 @@
   pointer-events: none;
   display: block;
   height: auto;
+}
+
+/* Viewport resolution HUD — bottom-left, subtle mono */
+.monitor-globe-res {
+  position: fixed;
+  left: clamp(16px, 2.2vw, 36px);
+  bottom: clamp(14px, 2vh, 28px);
+  z-index: 4;
+  font-family: var(--monitor-mono);
+  font-size: clamp(10px, 1.05vmin, 12px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  color: rgb(148 163 184 / 72%);
+  text-shadow: 0 1px 8px rgb(0 0 0 / 55%);
+  pointer-events: none;
+  user-select: none;
 }
 
 .monitor-wall--globe .monitor-top {
@@ -613,10 +642,15 @@
 .monitor-hud-globe-canvas,
 .monitor-hud-globe-rays {
   position: absolute;
-  inset: 0;
-  z-index: 1;
+  /* Size/position set in JS px — %-fill + high DPR caused overlay drift */
+  inset: auto;
+  left: 0;
+  top: 0;
+  right: auto;
+  bottom: auto;
   width: 100%;
   height: 100%;
+  z-index: 1;
   display: block;
   background: transparent;
   /* No blur/scale intro — that white shaking slab on TV boot */
@@ -628,10 +662,6 @@
 }
 
 .monitor-hud-globe-rays {
-  /* Must match GLOBE_RAY_PAD_FRAC (0.24) — GEO + symbolic sun/moon */
-  inset: -24%;
-  width: auto;
-  height: auto;
   z-index: 1;
 }
 
@@ -661,6 +691,7 @@
   box-shadow:
     0 0 40px rgb(34 211 238 / 6%),
     inset 0 0 30px rgb(34 211 238 / 4%);
+  z-index: 2;
   /* Let clicks/drags reach the globe underneath */
   pointer-events: none;
 }
@@ -681,6 +712,27 @@
   inset: 28%;
   border-color: rgb(74 222 128 / 12%);
   animation: monitor-hud-spin 95s linear infinite;
+}
+
+/* Circular EQ behind the globe — pad/size set in JS px (DPR-safe) */
+.monitor-hud-ring-eq {
+  position: absolute;
+  inset: auto;
+  left: 0;
+  top: 0;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.monitor-hud-rings[data-audio="1"] .monitor-hud-ring-eq {
+  opacity: 1;
 }
 
 .monitor-hud-ring--1::before,
