@@ -26,7 +26,6 @@ id_rsa
 
 # Not needed for the production image
 experiments
-agent
 docs/*
 !docs/backlog.json
 *.md
