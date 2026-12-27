@@ -11,12 +11,10 @@ describe("coolify deploy filter", () => {
   it("pairs redeploys by deploy-suffix base even without backend/frontend prefix", () => {
     const diffs: DiffItem[] = [
       {
-        category: "docker_containers",
         changeType: "removed",
         entityKey: "app-abc123def456-1731400000",
       },
       {
-        category: "docker_containers",
         changeType: "added",
         entityKey: "app-abc123def456-1731400999",
       },
@@ -28,7 +26,6 @@ describe("coolify deploy filter", () => {
   it("keeps non-coolify removals", () => {
     const diffs: DiffItem[] = [
       {
-        category: "docker_containers",
         changeType: "removed",
         entityKey: "random-manual-box",
       },
