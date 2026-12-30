@@ -74,7 +74,7 @@ export function AppFooter() {
       <div className="flex items-center gap-1 px-3 py-2 md:px-4">
         <span
           className="mr-2 hidden font-mono text-[10px] text-zinc-500 sm:inline"
-          title={`System Guardian v${VERSION}`}
+          title={`K.I.B.O. v${VERSION}`}
         >
           v{VERSION}
         </span>
@@ -84,7 +84,7 @@ export function AppFooter() {
             const active = !item.external && isActive(pathname, item.href);
             const className = cn(
               "inline-flex size-8 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-900 hover:text-zinc-200",
-              active && "bg-zinc-900 text-sky-400",
+              active && "bg-zinc-900 text-[#ffbe5a]",
             );
             const glyph =
               item.mark === "kawai" ? (

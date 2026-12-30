@@ -39,7 +39,7 @@ export function EmptyState({
     >
       <div
         className={cn(
-          "inline-flex items-center justify-center rounded-lg border border-sky-800/40 bg-sky-500/5 text-sky-400/90",
+          "inline-flex items-center justify-center rounded-lg border border-[#ffbe5a]/30 bg-[#ffbe5a]/5 text-[#ffbe5a]/90",
           compact ? "size-8" : "size-11",
         )}
         aria-hidden
@@ -70,7 +70,7 @@ export function EmptyState({
         <Link
           href={action.href}
           className={cn(
-            "sg-link font-medium text-sky-400 hover:underline",
+            "sg-link font-medium text-[#ffbe5a] hover:underline",
             compact ? "text-xs mt-0.5" : "text-sm mt-1",
           )}
         >

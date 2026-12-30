@@ -57,18 +57,18 @@ const UNKNOWN_ROOT_RE =
  */
 export function resolveCrisisStage(alert: CrisisAlertLike): CrisisStage {
   if (!alert?.module || alert.level == null) return 4;
-  const module = String(alert.module).trim().toLowerCase();
+  const moduleName = String(alert.module).trim().toLowerCase();
   const level = String(alert.level).trim().toLowerCase();
   const message = alert.message ?? "";
 
   if (STAGE1_MSG_RE.test(message)) return 1;
-  if (module === "logins" && UNKNOWN_ROOT_RE.test(message)) return 1;
+  if (moduleName === "logins" && UNKNOWN_ROOT_RE.test(message)) return 1;
   if (
     level === "critical" &&
-    (module === "fim" ||
-      module === "ssh_keys" ||
-      module === "security_posture" ||
-      module === "scanner")
+    (moduleName === "fim" ||
+      moduleName === "ssh_keys" ||
+      moduleName === "security_posture" ||
+      moduleName === "scanner")
   ) {
     return 1;
   }
@@ -76,21 +76,21 @@ export function resolveCrisisStage(alert: CrisisAlertLike): CrisisStage {
   // Bare "Egress" / Agent host-TX spikes must not auto-page as S1.
   if (
     level === "critical" &&
-    (module === "network" || module === "server_health") &&
+    (moduleName === "network" || moduleName === "server_health") &&
     /datenabfluss|exfiltrat|data\s*exfil/i.test(message)
   ) {
     return 1;
   }
 
-  if (module === "database" && (level === "critical" || level === "warning")) {
+  if (moduleName === "database" && (level === "critical" || level === "warning")) {
     if (level === "critical" || /offline|unreachable|down|nicht erreichbar/i.test(message)) {
       return 2;
     }
   }
-  if (module === "raid" && level === "critical") return 2;
-  if (module === "backups" && level === "critical") return 2;
-  if (module === "server_health" && level === "critical") return 2;
-  if (module === "coolify" && level === "critical") return 2;
+  if (moduleName === "raid" && level === "critical") return 2;
+  if (moduleName === "backups" && level === "critical") return 2;
+  if (moduleName === "server_health" && level === "critical") return 2;
+  if (moduleName === "coolify" && level === "critical") return 2;
 
   // One-shot migrate jobs (Exit 0) must not look like a trading/core outage.
   const isMigrateNoise =
@@ -110,15 +110,15 @@ export function resolveCrisisStage(alert: CrisisAlertLike): CrisisStage {
   }
 
   if (
-    module === "website" &&
+    moduleName === "website" &&
     level === "critical" &&
     CORE_SITE_RE.test(message)
   ) {
     return 2;
   }
 
-  if (module === "trivy" && level === "critical") return 3;
-  if (module === "website") {
+  if (moduleName === "trivy" && level === "critical") return 3;
+  if (moduleName === "website") {
     if (level === "critical") return 3;
     if (
       /down|timeout|unreachable|timed?\s*out|5\d\d|does not redirect/i.test(
@@ -129,9 +129,9 @@ export function resolveCrisisStage(alert: CrisisAlertLike): CrisisStage {
     }
     // HSTS / TLS-Kosmetik → S4
   }
-  if (module === "server_health" && /\/tmp|tmpfs/i.test(message)) return 3;
-  if (module === "backups" && level === "warning") return 3;
-  if (module === "docker" && (level === "warning" || level === "critical")) {
+  if (moduleName === "server_health" && /\/tmp|tmpfs/i.test(message)) return 3;
+  if (moduleName === "backups" && level === "warning") return 3;
+  if (moduleName === "docker" && (level === "warning" || level === "critical")) {
     return 3;
   }
   if (level === "critical") return 3;

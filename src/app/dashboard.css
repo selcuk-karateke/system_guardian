@@ -10,8 +10,8 @@
   --sg-ok: #4ade80;
   --sg-warn: #fbbf24;
   --sg-crit: #f87171;
-  --sg-accent: #38bdf8;
-  --sg-focus: rgb(56 189 248 / 55%);
+  --sg-accent: #ffbe5a;
+  --sg-focus: rgb(255 190 90 / 55%);
   --sg-glass: rgb(14 16 28 / 0.55);
   --sg-edge: rgb(255 255 255 / 0.08);
   --sg-sidebar-width: 14rem;
@@ -27,7 +27,7 @@
   color: #fafafa;
   /* Firefox — thin HUD rail (no OS chrome) */
   scrollbar-width: thin;
-  scrollbar-color: rgb(56 189 248 / 42%) rgb(9 9 11 / 55%);
+  scrollbar-color: rgb(255 190 90 / 42%) rgb(9 9 11 / 55%);
 }
 
 /* Interactive chrome — cursor + keyboard focus (UX checklist §14–19) */
@@ -54,7 +54,7 @@
 /* Chromium/WebKit — theme thumb + clickable ↑↓ / ←→ ends */
 .sg-shell * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(56 189 248 / 42%) rgb(9 9 11 / 55%);
+  scrollbar-color: rgb(255 190 90 / 42%) rgb(9 9 11 / 55%);
 }
 
 .sg-shell ::-webkit-scrollbar {
@@ -71,8 +71,8 @@
 .sg-shell ::-webkit-scrollbar-thumb {
   background: linear-gradient(
     180deg,
-    rgb(56 189 248 / 55%),
-    rgb(56 189 248 / 28%)
+    rgb(255 190 90 / 55%),
+    rgb(255 190 90 / 28%)
   );
   border-radius: 999px;
   border: 2px solid transparent;
@@ -83,8 +83,8 @@
 .sg-shell ::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(
     180deg,
-    rgb(125 211 252 / 75%),
-    rgb(56 189 248 / 48%)
+    rgb(255 224 163 / 75%),
+    rgb(255 190 90 / 48%)
   );
   border: 2px solid transparent;
   background-clip: padding-box;
@@ -108,7 +108,7 @@
   background-size: 7px 7px;
   background-repeat: no-repeat;
   background-position: center;
-  border: 1px solid rgb(56 189 248 / 22%);
+  border: 1px solid rgb(255 190 90 / 22%);
   height: 12px;
   width: 10px;
 }
@@ -116,13 +116,13 @@
 .sg-shell ::-webkit-scrollbar-button:single-button:vertical:decrement {
   border-radius: 3px 3px 0 0;
   border-bottom: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%2338bdf8' d='M5 0L10 6H0z'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%23ffbe5a' d='M5 0L10 6H0z'/%3E%3C/svg%3E");
 }
 
 .sg-shell ::-webkit-scrollbar-button:single-button:vertical:increment {
   border-radius: 0 0 3px 3px;
   border-top: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%2338bdf8' d='M0 0h10L5 6z'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%23ffbe5a' d='M0 0h10L5 6z'/%3E%3C/svg%3E");
 }
 
 .sg-shell ::-webkit-scrollbar-button:single-button:horizontal:decrement {
@@ -130,7 +130,7 @@
   border-right: none;
   width: 12px;
   height: 10px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 10'%3E%3Cpath fill='%2338bdf8' d='M6 0v10L0 5z'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 10'%3E%3Cpath fill='%23ffbe5a' d='M6 0v10L0 5z'/%3E%3C/svg%3E");
 }
 
 .sg-shell ::-webkit-scrollbar-button:single-button:horizontal:increment {
@@ -138,12 +138,12 @@
   border-left: none;
   width: 12px;
   height: 10px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 10'%3E%3Cpath fill='%2338bdf8' d='M0 0l6 5-6 5z'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 10'%3E%3Cpath fill='%23ffbe5a' d='M0 0l6 5-6 5z'/%3E%3C/svg%3E");
 }
 
 .sg-shell ::-webkit-scrollbar-button:single-button:hover {
   background-color: rgb(39 39 42);
-  border-color: rgb(56 189 248 / 48%);
+  border-color: rgb(255 190 90 / 48%);
 }
 
 /* Explicit arrow rail (sidebar / capped lists) — native bar hidden */
@@ -164,9 +164,9 @@
   width: 100%;
   height: 1.35rem;
   border-radius: 0.4rem;
-  border: 1px solid rgb(56 189 248 / 22%);
+  border: 1px solid rgb(255 190 90 / 22%);
   background: rgb(24 24 27 / 85%);
-  color: rgb(56 189 248 / 90%);
+  color: rgb(255 190 90 / 90%);
   cursor: pointer;
   transition:
     background var(--animation-short),
@@ -177,7 +177,7 @@
 
 .sg-scroll-rail__btn:hover:not(:disabled) {
   background: rgb(39 39 42);
-  border-color: rgb(56 189 248 / 48%);
+  border-color: rgb(255 190 90 / 48%);
   color: rgb(186 230 253);
 }
 
@@ -247,7 +247,7 @@
 
 .sg-sidebar-edge-toggle:hover {
   color: white;
-  border-color: rgb(56 189 248 / 45%);
+  border-color: rgb(255 190 90 / 45%);
   background: rgb(39 39 42);
 }
 
@@ -259,7 +259,7 @@
   position: relative;
   isolation: isolate;
   background:
-    radial-gradient(ellipse 90% 55% at 50% -15%, rgb(56 189 248 / 5%), transparent),
+    radial-gradient(ellipse 90% 55% at 50% -15%, rgb(255 190 90 / 5%), transparent),
     radial-gradient(ellipse 50% 40% at 100% 80%, rgb(74 222 128 / 4%), transparent),
     #050508;
 }
@@ -350,10 +350,10 @@
 }
 
 .sg-nav-link--active {
-  background: rgb(56 189 248 / 8%);
-  border-color: rgb(56 189 248 / 22%);
+  background: rgb(255 190 90 / 8%);
+  border-color: rgb(255 190 90 / 22%);
   color: rgb(224 242 254);
-  box-shadow: inset 0 0 20px rgb(56 189 248 / 6%);
+  box-shadow: inset 0 0 20px rgb(255 190 90 / 6%);
 }
 
 .sg-drawer-backdrop {
@@ -397,7 +397,7 @@
   width: 2px;
   border-radius: 1px;
   background: var(--sg-accent);
-  box-shadow: 0 0 10px rgb(56 189 248 / 45%);
+  box-shadow: 0 0 10px rgb(255 190 90 / 45%);
   animation: sg-nav-bar 0.35s var(--ease-concept) both;
 }
 
@@ -496,12 +496,12 @@
 }
 
 .sg-link {
-  color: rgb(56 189 248);
+  color: rgb(255 190 90);
   transition: color var(--animation-short);
 }
 
 .sg-link:hover {
-  color: rgb(125 211 252);
+  color: rgb(255 224 163);
 }
 
 .sg-mono-value {
@@ -667,7 +667,7 @@
   background: linear-gradient(
     90deg,
     rgb(39 39 42 / 55%) 0%,
-    rgb(56 189 248 / 12%) 45%,
+    rgb(255 190 90 / 12%) 45%,
     rgb(39 39 42 / 55%) 100%
   );
   background-size: 200% 100%;
@@ -731,12 +731,12 @@
 }
 
 .sg-toast--info {
-  border-color: rgb(56 189 248 / 35%);
+  border-color: rgb(255 190 90 / 35%);
   color: #bae6fd;
 }
 
 .sg-toast--sticky {
-  border-color: rgb(56 189 248 / 45%);
+  border-color: rgb(255 190 90 / 45%);
 }
 
 .sg-toast__msg {

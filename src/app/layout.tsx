@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Inter } from "next/font/google";
 import { AppShell } from "@/components/dashboard/app-shell";
 import { BackgroundJobsOverlay } from "@/components/jobs/background-jobs-overlay";
 import { ActionToastHost } from "@/components/ui/action-toast";
@@ -10,6 +10,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { isTotpRequired } from "@/lib/auth/users";
 import "./globals.css";
 import "./dashboard.css";
+import "./jsos.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -21,28 +22,34 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600"],
+});
+
 const appUrl = process.env.APP_URL?.replace(/\/$/, "") || "http://localhost:3000";
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: {
-    default: "System Guardian",
-    template: "%s · System Guardian",
+    default: "K.I.B.O.",
+    template: "%s · K.I.B.O.",
   },
   description:
     "Agentless SSH monitoring and security for Linux servers",
-  applicationName: "System Guardian",
+  applicationName: "K.I.B.O.",
   openGraph: {
-    title: "System Guardian",
+    title: "K.I.B.O.",
     description:
       "Agentless SSH monitoring and security for Linux servers",
     type: "website",
     locale: "de_DE",
-    siteName: "System Guardian",
+    siteName: "K.I.B.O.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "System Guardian",
+    title: "K.I.B.O.",
     description:
       "Agentless SSH monitoring and security for Linux servers",
   },
@@ -73,9 +80,9 @@ export default async function RootLayout({
   return (
     <html
       lang="de"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} h-full antialiased`}
     >
-      <body className="h-full overflow-hidden bg-zinc-950 text-zinc-100">
+      <body className="h-full overflow-hidden bg-[#050508] text-[#fff5e1]">
         <AppShell>{children}</AppShell>
         <BackgroundJobsOverlay />
         <ActionToastHost />

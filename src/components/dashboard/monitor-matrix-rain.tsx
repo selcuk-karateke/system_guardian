@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useMonitorPowerSave } from "./monitor-power-save";
 
 const GLYPHS =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ123456789@#$%&*()+-/~{[|]}".split(
@@ -42,14 +43,22 @@ export function MonitorMatrixRain({
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const statusRef = useRef(status);
-  statusRef.current = status;
+  const powerSave = useMonitorPowerSave();
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches) return;
+    if (reduced.matches || powerSave) {
+      const ctx = canvas.getContext("2d", { alpha: true });
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
 
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
@@ -183,7 +192,7 @@ export function MonitorMatrixRain({
       window.removeEventListener("resize", onResize);
       reduced.removeEventListener("change", onReduced);
     };
-  }, []);
+  }, [powerSave]);
 
   return (
     <canvas

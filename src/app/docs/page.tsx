@@ -21,7 +21,7 @@ const LINKS = [
   {
     href: "/docs/security",
     title: "Security-Features",
-    body: "SIEM-Begriffe (Log-Analyse, FIM, HIDS) vs. wie System Guardian sie umsetzt.",
+    body: "SIEM-Begriffe (Log-Analyse, FIM, HIDS) vs. wie K.I.B.O. sie umsetzt.",
   },
 ] as const;
 

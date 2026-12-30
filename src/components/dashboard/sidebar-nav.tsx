@@ -10,6 +10,7 @@ import {
   HardDrive,
   History,
   LayoutDashboard,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -38,6 +39,7 @@ const NAV_GROUPS: NavGroup[] = [
     id: "overview",
     label: "Überblick",
     items: [
+      { href: "/hud", label: "Kommandozentrale", short: "HUD", icon: MessageSquare },
       { href: "/", label: "Dashboard", short: "Dash", icon: LayoutDashboard },
     ],
   },
@@ -131,13 +133,13 @@ export function SidebarNav({
           )}
         >
           {collapsed ? (
-            <strong className="!mt-0" title="System Guardian">
-              SG
+            <strong className="!mt-0" title="K.I.B.O.">
+              KI
             </strong>
           ) : (
             <>
-              <span>Ops Console</span>
-              <strong>System Guardian</strong>
+              <span>Kontroll-Intelligenz</span>
+              <strong>K.I.B.O.</strong>
               <a
                 href="https://kawai-labs.com"
                 target="_blank"
@@ -169,7 +171,7 @@ export function SidebarNav({
       </div>
 
       {!collapsed && (
-        <p className="sg-nav-context shrink-0 px-4 pt-3 pb-1 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-sky-400/90">
+        <p className="sg-nav-context shrink-0 px-4 pt-3 pb-1 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-[#ffbe5a]/90">
           {NAV_GROUPS.find((g) => g.id === contextGroup)?.label}
         </p>
       )}

@@ -2,8 +2,8 @@
 @import "tw-animate-css";
 
 :root {
-  --background: #09090b;
-  --foreground: #fafafa;
+  --background: #050508;
+  --foreground: #fff5e1;
   --card: #09090b;
   --border: #27272a;
   --muted: #a1a1aa;
@@ -12,14 +12,14 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-inter), var(--font-sans), system-ui, sans-serif;
 }
 
 /* Redoc dark: force remaining light panels */

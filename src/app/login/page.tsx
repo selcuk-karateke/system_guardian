@@ -49,13 +49,22 @@ export default async function LoginPage({
   }
 
   return (
-    <div className="min-h-full flex items-center justify-center p-6 bg-zinc-950">
-      <div className="w-full max-w-sm space-y-6">
+    <div className="sg-login">
+      <div className="sg-login-card hud-panel space-y-6">
+        <span className="hud-corner tl" />
+        <span className="hud-corner tr" />
+        <span className="hud-corner bl" />
+        <span className="hud-corner br" />
         <div className="text-center">
-          <p className="text-xs uppercase tracking-widest text-zinc-500">
-            System Guardian
+          <p className="text-xs uppercase tracking-[0.22em] text-[rgba(230,235,255,0.55)]">
+            Kontroll-Intelligenz
           </p>
-          <h1 className="text-2xl font-bold text-zinc-100 mt-1">Sign in</h1>
+          <h1 className="mt-1 font-[family-name:var(--font-inter)] text-3xl font-light tracking-[-0.04em] text-[#fff5e1]">
+            K.I.B.O.
+          </h1>
+          <p className="mt-2 text-xs text-[rgba(230,235,255,0.55)]">
+            Betrieb und Observability
+          </p>
         </div>
         <LoginForm next={next} initialState={initialState} />
       </div>

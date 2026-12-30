@@ -6,10 +6,10 @@
   --glass-fill: rgba(14, 16, 28, 0.82);
   --glass-edge: rgba(255, 255, 255, 0.12);
   --glass-shine: rgba(255, 255, 255, 0.2);
-  --hud-cyan: #22d3ee;
-  --hud-cyan-dim: rgb(34 211 238 / 35%);
-  --text: #fafafa;
-  --muted: #94a3b8;
+  --hud-cyan: #ffbe5a;
+  --hud-cyan-dim: rgb(255 190 90 / 35%);
+  --text: #fff5e1;
+  --muted: rgba(230, 235, 255, 0.62);
   --ok: #4ade80;
   --warn: #fbbf24;
   --crit: #f87171;
@@ -47,7 +47,7 @@
 
   --monitor-sans: var(--font-geist-sans), system-ui, sans-serif;
   --monitor-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --monitor-display: var(--font-orbitron), var(--font-geist-sans), sans-serif;
+  --monitor-display: var(--font-inter), var(--font-geist-sans), sans-serif;
 }
 
 /* Animated gradient — gedämpft für TV (dunkel, wenig Sättigung) */
@@ -547,16 +547,16 @@
   max-width: min(22rem, 80%);
   padding: 0.55rem 0.85rem;
   border-radius: 0.55rem;
-  border: 1px solid color-mix(in oklab, var(--tip-accent, #22d3ee) 70%, transparent);
+  border: 1px solid color-mix(in oklab, var(--tip-accent, #ffbe5a) 70%, transparent);
   background: rgb(9 12 20 / 92%);
   color: rgb(226 232 240);
   font-size: 0.75rem;
   line-height: 1.4;
   letter-spacing: 0.03em;
   box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--tip-accent, #22d3ee) 18%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--tip-accent, #ffbe5a) 18%, transparent),
     0 12px 40px rgb(0 0 0 / 45%),
-    0 0 36px color-mix(in oklab, var(--tip-accent, #22d3ee) 42%, transparent);
+    0 0 36px color-mix(in oklab, var(--tip-accent, #ffbe5a) 42%, transparent);
   pointer-events: none;
   opacity: 0;
   filter: blur(4px);
@@ -577,21 +577,21 @@
 @keyframes monitor-globe-tip-glow {
   0% {
     box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--tip-accent, #22d3ee) 30%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--tip-accent, #ffbe5a) 30%, transparent),
       0 12px 40px rgb(0 0 0 / 45%),
-      0 0 8px color-mix(in oklab, var(--tip-accent, #22d3ee) 20%, transparent);
+      0 0 8px color-mix(in oklab, var(--tip-accent, #ffbe5a) 20%, transparent);
   }
   40% {
     box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--tip-accent, #22d3ee) 55%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--tip-accent, #ffbe5a) 55%, transparent),
       0 16px 48px rgb(0 0 0 / 50%),
-      0 0 52px color-mix(in oklab, var(--tip-accent, #22d3ee) 70%, transparent);
+      0 0 52px color-mix(in oklab, var(--tip-accent, #ffbe5a) 70%, transparent);
   }
   100% {
     box-shadow:
-      0 0 0 1px color-mix(in oklab, var(--tip-accent, #22d3ee) 18%, transparent),
+      0 0 0 1px color-mix(in oklab, var(--tip-accent, #ffbe5a) 18%, transparent),
       0 12px 40px rgb(0 0 0 / 45%),
-      0 0 36px color-mix(in oklab, var(--tip-accent, #22d3ee) 42%, transparent);
+      0 0 36px color-mix(in oklab, var(--tip-accent, #ffbe5a) 42%, transparent);
   }
 }
 
@@ -1828,6 +1828,46 @@
   letter-spacing: 0.08em;
 }
 
+.monitor-globe-state {
+  letter-spacing: 0.08em;
+}
+
+.monitor-globe-state--idle {
+  color: rgb(148 163 184 / 88%);
+}
+
+.monitor-globe-state--checking {
+  color: rgb(103 232 249);
+}
+
+.monitor-globe-state--incident {
+  color: rgb(251 191 36);
+}
+
+.monitor-wall--globe[data-status="critical"] .monitor-globe-state--incident {
+  color: rgb(248 113 113);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .monitor-globe-state--checking {
+    animation: monitor-globe-state-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes monitor-globe-state-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+html[data-monitor-power-save="1"] .monitor-globe-state--checking {
+  animation: none;
+}
+
 .monitor-status-egress {
   margin: 0;
   display: flex;
@@ -1944,6 +1984,37 @@
 .monitor-status-refresh:hover::after,
 .monitor-status-refresh:focus-within::after {
   opacity: 1;
+}
+
+.monitor-status-save {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-family: inherit;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.monitor-status-save:hover,
+.monitor-status-save:focus-visible,
+.monitor-status-save[aria-pressed="true"] {
+  color: var(--hud-cyan);
+  opacity: 1;
+}
+
+html[data-monitor-power-save="1"] .monitor-matrix-rain,
+html[data-monitor-power-save="1"] .monitor-hud-scan {
+  display: none;
+}
+
+html[data-monitor-power-save="1"] .monitor-wave,
+html[data-monitor-power-save="1"] .monitor-hud-ring--1,
+html[data-monitor-power-save="1"] .monitor-hud-ring--2,
+html[data-monitor-power-save="1"] .monitor-hud-ring--3,
+html[data-monitor-power-save="1"] .monitor-aurora {
+  animation: none !important;
 }
 
 /* metrics row — groß, linksbündig, technische sub-lines */

@@ -1,10 +1,10 @@
-import { Orbitron } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./monitor.css";
 
-const orbitron = Orbitron({
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  variable: "--font-orbitron",
+  weight: ["400", "500", "600"],
+  variable: "--font-inter",
 });
 
 export default function MonitorLayout({
@@ -13,7 +13,7 @@ export default function MonitorLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`${orbitron.variable} fixed inset-0 overflow-hidden`}>
+    <div className={`${inter.variable} fixed inset-0 overflow-hidden`}>
       {children}
     </div>
   );

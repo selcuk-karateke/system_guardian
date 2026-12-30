@@ -34,6 +34,7 @@ export default async function MonitorGlobePage({
       ) : null}
       <MonitorGlobeStage
         globalStatus={view.globalStatus}
+        crisisStage={view.crisisStage}
         hostLabel={view.hostLabel}
         hostIp={view.hostIp}
         checkMode={view.checkMode}

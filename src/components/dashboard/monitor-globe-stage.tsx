@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MonitorGlobe, type MonitorGlobeHandle } from "./monitor-globe";
-import { MonitorLiveActionSuffix } from "./monitor-live-action";
+import { MonitorGlobeHudState } from "./monitor-live-action";
+import type { CrisisStage } from "@/lib/crisis/stages";
 import { MonitorMatrixRain } from "./monitor-matrix-rain";
 import { MonitorModeSwitch } from "./monitor-mode-switch";
+import { MonitorPowerSaveToggle } from "./monitor-power-save";
 import {
   MonitorRingEq,
   type MonitorRingEqHandle,
@@ -19,6 +21,7 @@ const EQ_BARS = 60;
 
 type Props = {
   globalStatus: "healthy" | "warning" | "critical";
+  crisisStage: CrisisStage | null;
   hostLabel: string;
   hostIp: string;
   checkMode: string;
@@ -62,6 +65,7 @@ const LAYERS = [
 
 export function MonitorGlobeStage({
   globalStatus,
+  crisisStage,
   hostLabel,
   hostIp,
   checkMode,
@@ -256,7 +260,7 @@ export function MonitorGlobeStage({
               {skyLive}
               {openskyCredits}
               {audioOn ? " · MUSIK" : ""}
-              <MonitorLiveActionSuffix />
+              <MonitorGlobeHudState crisisStage={crisisStage} />
             </div>
             <div className="monitor-host">
               {hostLabel} — {hostIp}
@@ -301,6 +305,7 @@ export function MonitorGlobeStage({
             >
               Reset
             </button>
+            <MonitorPowerSaveToggle className="monitor-globe-reset" />
             <MonitorModeSwitch compact />
             <Link href="/" className="monitor-top-link">
               Dashboard

@@ -18,7 +18,10 @@ import {
   moveMetricOrder,
   type MetricOrderKey,
 } from "@/lib/monitor/metric-order";
-import { formatUptime } from "@/lib/utils";
+import {
+  formatMonitorUptime,
+  interpolateUptimeSec,
+} from "@/lib/monitor/uptime";
 import { saveUiLayoutAction } from "@/app/actions/ui-layout";
 import type { UiLayout } from "@/lib/ui-layout";
 import { patchLocalMonitor, readLocalUiLayout } from "@/lib/ui-layout-local";
@@ -31,6 +34,9 @@ import {
   useMonitorEgressPollMs,
   useMonitorLiveEgress,
 } from "./monitor-auto-refresh";
+import { useMonitorPowerSave } from "./monitor-power-save";
+import { liveStreamIntervalForClient } from "@/lib/monitor/live-stream";
+import { readMonitorPowerSave } from "@/lib/monitor/power-save";
 
 type LiveSeed = {
   egress: MonitorEgressInfo | null;
@@ -125,26 +131,73 @@ function useMonitorLivePoll(
 
   const seedEgressKey = egressKey(initial.egress);
   const seedHostKey = hostKey(initial.host);
-  useEffect(() => {
+  const [egressSeed, setEgressSeed] = useState(seedEgressKey);
+  const [hostSeed, setHostSeed] = useState(seedHostKey);
+  if (seedEgressKey !== egressSeed) {
+    setEgressSeed(seedEgressKey);
     setEgress(initial.egress);
-    egressKeyRef.current = seedEgressKey;
-  }, [initial.egress, seedEgressKey]);
-  useEffect(() => {
+  }
+  if (seedHostKey !== hostSeed) {
+    setHostSeed(seedHostKey);
     setHost(initial.host);
+  }
+  useEffect(() => {
+    egressKeyRef.current = seedEgressKey;
     hostKeyRef.current = seedHostKey;
-  }, [initial.host, seedHostKey]);
+  }, [seedEgressKey, seedHostKey]);
 
   const liveEnabled = useMonitorLiveEgress();
   const egressMs = useMonitorEgressPollMs();
+  const powerSave = useMonitorPowerSave();
+
+  const liveStreamWanted = Boolean(liveEnabled && serverId && egressMs > 0);
+  if (!liveStreamWanted && streamLive) {
+    setStreamLive(false);
+  }
 
   useEffect(() => {
-    if (!liveEnabled || !serverId || egressMs <= 0) {
-      setStreamLive(false);
+    if (!liveStreamWanted || !serverId) {
       return;
     }
 
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let source: EventSource | null = null;
+    let opened = false;
+
+    const currentIntervalMs = () =>
+      liveStreamIntervalForClient(egressMs, readMonitorPowerSave());
+
+    const applyLive = (data: LivePollResponse) => {
+      if (!data.ok || cancelled) return;
+
+      const nextEgress = data.egress ?? null;
+      const nextHost = data.host ?? null;
+      const agentFresh =
+        data.online === true || nextEgress != null || nextHost != null;
+      setStreamLive((was) => (was === agentFresh ? was : agentFresh));
+
+      const nextEgressKey = egressKey(nextEgress);
+      if (nextEgressKey !== egressKeyRef.current) {
+        if (!nextEgress && egressKeyRef.current) {
+          /* keep last good egress while agent hiccups */
+        } else {
+          egressKeyRef.current = nextEgressKey;
+          setEgress(nextEgress);
+        }
+      }
+
+      const nextHostKey = hostKey(nextHost);
+      if (nextHostKey !== hostKeyRef.current) {
+        if (!nextHost && hostKeyRef.current) {
+          /* keep last good host vitals */
+        } else {
+          hostKeyRef.current = nextHostKey;
+          setHost(nextHost);
+        }
+      }
+      if (agentFresh) setSampleGen((n) => n + 1);
+    };
 
     const tick = async () => {
       try {
@@ -156,56 +209,105 @@ function useMonitorLivePoll(
           if (!cancelled) setStreamLive(false);
           return;
         }
-        const data = (await res.json()) as LivePollResponse;
-        if (!data.ok || cancelled) return;
-
-        const nextEgress = data.egress ?? null;
-        const nextHost = data.host ?? null;
-        const agentFresh =
-          data.online === true || nextEgress != null || nextHost != null;
-        setStreamLive((was) => (was === agentFresh ? was : agentFresh));
-
-        const nextEgressKey = egressKey(nextEgress);
-        if (nextEgressKey !== egressKeyRef.current) {
-          if (!nextEgress && egressKeyRef.current) {
-            /* keep last good egress while agent hiccups */
-          } else {
-            egressKeyRef.current = nextEgressKey;
-            setEgress(nextEgress);
-          }
-        }
-
-        const nextHostKey = hostKey(nextHost);
-        if (nextHostKey !== hostKeyRef.current) {
-          if (!nextHost && hostKeyRef.current) {
-            /* keep last good host vitals */
-          } else {
-            hostKeyRef.current = nextHostKey;
-            setHost(nextHost);
-          }
-        }
-        // Extend sparklines even when vitals are flat
-        if (agentFresh) setSampleGen((n) => n + 1);
+        applyLive((await res.json()) as LivePollResponse);
       } catch {
         if (!cancelled) setStreamLive((was) => (was ? false : was));
       } finally {
-        if (!cancelled) timer = setTimeout(tick, egressMs);
+        if (!cancelled) timer = setTimeout(tick, currentIntervalMs());
       }
     };
 
-    void tick();
+    const startPoll = () => {
+      if (cancelled || timer) return;
+      void tick();
+    };
+
+    const closeSource = () => {
+      if (!source) return;
+      source.onopen = null;
+      source.onmessage = null;
+      source.onerror = null;
+      source.close();
+      source = null;
+    };
+
+    const connect = () => {
+      closeSource();
+      opened = false;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      try {
+        source = new EventSource(
+          `/api/monitor/live/stream?serverId=${encodeURIComponent(serverId)}&intervalMs=${currentIntervalMs()}`,
+        );
+      } catch {
+        startPoll();
+        return;
+      }
+      source.onopen = () => {
+        opened = true;
+      };
+      source.onmessage = (event) => {
+        try {
+          applyLive(JSON.parse(event.data) as LivePollResponse);
+        } catch {
+          /* ignore malformed frames */
+        }
+      };
+      source.onerror = () => {
+        if (cancelled || opened) return;
+        closeSource();
+        startPoll();
+      };
+    };
+
+    connect();
+
     return () => {
       cancelled = true;
+      closeSource();
       if (timer) clearTimeout(timer);
       setStreamLive(false);
     };
-  }, [serverId, liveEnabled, egressMs]);
+  }, [serverId, liveEnabled, egressMs, powerSave, liveStreamWanted]);
 
   return { egress, host, streamLive, livePolling: liveEnabled, sampleGen };
 }
 
+/** Tick last live uptime locally until the next agent sample. */
+function useInterpolatedUptimeSec(
+  uptimeSec: number | null | undefined,
+  active: boolean,
+  sampleGen: number,
+): number | null {
+  const sampleId = `${sampleGen}:${uptimeSec ?? "none"}:${active ? 1 : 0}`;
+  const [seenSample, setSeenSample] = useState(sampleId);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  if (seenSample !== sampleId) {
+    setSeenSample(sampleId);
+    setElapsedSec(0);
+  }
+
+  useEffect(() => {
+    if (!active || uptimeSec == null || !Number.isFinite(uptimeSec)) return;
+    const sampledAt = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec(
+        interpolateUptimeSec(0, sampledAt, Date.now()),
+      );
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [active, uptimeSec, sampleGen]);
+
+  if (uptimeSec == null || !Number.isFinite(uptimeSec)) return null;
+  if (!active) return uptimeSec;
+  return uptimeSec + elapsedSec;
+}
+
 /**
- * Owns the single /api/monitor/live poll for status-band egress + Load/RAM/Disk.
+ * Owns the live SSE stream (poll fallback) for status-band egress + Load/RAM/Disk.
  */
 export function MonitorLivePanel({
   wallTone,
@@ -227,11 +329,17 @@ export function MonitorLivePanel({
   const { egress, host, streamLive, livePolling, sampleGen } =
     useMonitorLivePoll(serverId, initial);
 
+  const liveUptimeSec = useInterpolatedUptimeSec(
+    host?.uptimeSec,
+    streamLive,
+    sampleGen,
+  );
+
   const liveCards = useMemo(() => {
     if (!host) return metricCards;
     const uptimeFormatted =
-      host.uptimeSec != null
-        ? formatUptime(host.uptimeSec)
+      liveUptimeSec != null
+        ? formatMonitorUptime(liveUptimeSec)
         : metricCards.uptime.display;
     return buildMonitorMetricCardsFromLive(host, {
       cpuCores,
@@ -240,7 +348,7 @@ export function MonitorLivePanel({
       seed: metricCards,
       thresholds: toneThresholds,
     });
-  }, [host, metricCards, cpuCores, toneThresholds]);
+  }, [host, liveUptimeSec, metricCards, cpuCores, toneThresholds]);
 
   const seedSeries = (): MetricSeries => {
     const load =
@@ -259,25 +367,27 @@ export function MonitorLivePanel({
   const [order, setOrder] = useState<MetricOrderKey[]>(
     metricOrder ?? ["load", "ram", "disk", "uptime"],
   );
+  const [orderSeed, setOrderSeed] = useState(metricOrder);
   const [dragId, setDragId] = useState<MetricOrderKey | null>(null);
   const [overId, setOverId] = useState<MetricOrderKey | null>(null);
-  const dragIdRef = useRef<MetricOrderKey | null>(null);
 
-  useEffect(() => {
-    if (metricOrder) setOrder(metricOrder);
-  }, [metricOrder]);
+  if (metricOrder && metricOrder !== orderSeed) {
+    setOrderSeed(metricOrder);
+    setOrder(metricOrder);
+  }
 
-  const prevServerRef = useRef(serverId);
-  useEffect(() => {
-    if (prevServerRef.current === serverId) return;
-    prevServerRef.current = serverId;
+  const [seriesServerId, setSeriesServerId] = useState(serverId);
+  if (seriesServerId !== serverId) {
+    setSeriesServerId(serverId);
     setSeries(seedSeries());
-  }, [serverId, liveCards, initial.host?.uptimeSec]);
+  }
 
   const liveCardsRef = useRef(liveCards);
-  liveCardsRef.current = liveCards;
   const hostRef = useRef(host);
-  hostRef.current = host;
+  useEffect(() => {
+    liveCardsRef.current = liveCards;
+    hostRef.current = host;
+  }, [liveCards, host]);
 
   useEffect(() => {
     // Only extend on live poll ticks — not on every cards identity change
@@ -303,7 +413,6 @@ export function MonitorLivePanel({
   }, [sampleGen, initial.host?.uptimeSec]);
 
   const clearDrag = () => {
-    dragIdRef.current = null;
     setDragId(null);
     setOverId(null);
   };
@@ -330,12 +439,11 @@ export function MonitorLivePanel({
           dropTarget: overId === id && dragId !== id,
           onDragStartCard: (startId: string) => {
             const key = startId as MetricOrderKey;
-            dragIdRef.current = key;
             setDragId(key);
           },
           onDragOverCard: (over: string) => setOverId(over as MetricOrderKey),
           onDropCard: (target: string) => {
-            const from = dragIdRef.current;
+            const from = dragId;
             if (!from) return;
             persistOrder(
               moveMetricOrder(order, from, target as MetricOrderKey),

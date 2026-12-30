@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   resetTrivyStateAction,
@@ -62,8 +62,13 @@ export function DockerToolbar({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional once
   }, []);
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
   const stale =
-    !checkedAt || Date.now() - new Date(checkedAt).getTime() > 3 * 60_000;
+    !checkedAt || nowMs - new Date(checkedAt).getTime() > 3 * 60_000;
   const sshOk = checkMode === "ssh";
 
   return (

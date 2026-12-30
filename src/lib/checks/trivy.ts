@@ -76,7 +76,7 @@ export async function runTrivyCheck(
   const doScan = Boolean(options?.forceScan) || cronScan;
 
   let scanned = 0;
-  let scanErrors: string[] = [];
+  const scanErrors: string[] = [];
   let pendingCandidates = 0;
 
   if (doScan) {

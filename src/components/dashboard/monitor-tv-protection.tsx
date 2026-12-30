@@ -67,7 +67,7 @@ export function MonitorTvProtection({
 
   const inNightWindow =
     nightModeEnabled && isNightHour(now, nightStartHour, nightEndHour);
-  const isAwake = Date.now() < awakeUntil;
+  const isAwake = now.getTime() < awakeUntil;
   const mustStayAwake =
     (crisisStage != null && crisisStage <= 2) || globalStatus === "critical";
   const nightActive = inNightWindow && !isAwake && !mustStayAwake;

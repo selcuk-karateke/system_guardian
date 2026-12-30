@@ -1,0 +1,12 @@
+.visit-section { max-width: 66rem; margin-bottom: 1.6rem; }
+.visit-section h3 { font-size: 1rem; color: var(--title); margin: 0 0 .6rem; }
+.visit-section p, .visit-help { color: var(--muted); line-height: 1.5; }
+.visit-section ul { list-style: none; margin: 0; padding: 0; }
+.visit-section li { padding: .55rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.visit-section a { display: inline-block; color: var(--cyan); }
+.visit-section a:hover, .visit-section a:focus-visible { text-decoration: underline; }
+.visit-section small { display: block; margin-top: .25rem; color: var(--muted); }
+.visit-selected { outline: 1px solid var(--cyan); outline-offset: -1px; }
+.compact .topbar:has(.visit-link) { grid-template-columns: minmax(0, 1fr) auto; }
+.compact .topbar:has(.visit-link) .top-right { grid-column: 1 / -1; justify-self: stretch; justify-content: space-between; }
+.compact .visit-link { min-height: 44px; }

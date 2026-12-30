@@ -1,0 +1,88 @@
+.sg-hud {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 1rem;
+  min-height: calc(100dvh - 8rem);
+}
+
+.sg-hud-panel {
+  border: 1px solid rgb(39 39 42);
+  background: rgb(9 9 11 / 0.72);
+  border-radius: 0.75rem;
+  min-height: 0;
+}
+
+.sg-hud-sessions {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.sg-hud-session {
+  width: 100%;
+  text-align: left;
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid rgb(39 39 42);
+  color: #e4e4e7;
+  background: transparent;
+}
+
+.sg-hud-session[aria-current="true"] {
+  background: rgb(56 189 248 / 0.12);
+  color: #f8fafc;
+}
+
+.sg-hud-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 28rem;
+}
+
+.sg-hud-log {
+  flex: 1;
+  overflow: auto;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.sg-hud-msg {
+  max-width: 46rem;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
+.sg-hud-msg[data-role="user"] {
+  align-self: flex-end;
+  color: #e0f2fe;
+}
+
+.sg-hud-msg[data-role="assistant"] {
+  align-self: flex-start;
+  color: #f4f4f5;
+}
+
+.sg-hud-compose {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.85rem;
+  border-top: 1px solid rgb(39 39 42);
+}
+
+.sg-hud-compose textarea {
+  flex: 1;
+  min-height: 3.2rem;
+  resize: vertical;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(63 63 70);
+  background: #09090b;
+  color: #fafafa;
+  padding: 0.6rem 0.7rem;
+}
+
+@media (max-width: 800px) {
+  .sg-hud {
+    grid-template-columns: 1fr;
+  }
+}

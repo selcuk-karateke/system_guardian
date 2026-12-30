@@ -59,6 +59,17 @@ describe("decideRequestGate", () => {
     assert.equal(allowed.type, "allow");
   });
 
+  it("allows admin machine API without a session", () => {
+    const allowed = decideRequestGate({
+      pathname: "/api/v1/status",
+      hasNextAction: false,
+      hasSession: false,
+      authEnabled: true,
+      production: true,
+    });
+    assert.equal(allowed.type, "allow");
+  });
+
   it("requires a session for dashboard pages", () => {
     const denied = decideRequestGate({
       pathname: "/settings",

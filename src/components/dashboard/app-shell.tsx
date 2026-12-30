@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useIsClient } from "@/lib/ui/use-is-client";
 import { usePathname } from "next/navigation";
 import { Menu, PanelLeftOpen, X } from "lucide-react";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { PageEnter } from "@/components/motion/page-enter";
 import { cn } from "@/lib/utils";
+import { HudClock } from "@/components/hud/hud-clock";
 import { AppFooter } from "./app-footer";
 import { SidebarNav } from "./sidebar-nav";
 
@@ -15,12 +17,19 @@ const COLLAPSE_MQ = "(max-width: 1100px)";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isMonitor = pathname.startsWith("/monitor");
+  const isHud = pathname.startsWith("/hud");
   const isLogin = pathname.startsWith("/login");
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
+  const [mobilePath, setMobilePath] = useState(pathname);
+  const hydrated = useIsClient();
   const userPinnedRef = useRef<boolean | null>(null);
+
+  if (pathname !== mobilePath) {
+    setMobilePath(pathname);
+    setMobileOpen(false);
+  }
 
   useEffect(() => {
     let stored: boolean | null = null;
@@ -43,13 +52,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     apply();
     mq.addEventListener("change", apply);
-    setHydrated(true);
     return () => mq.removeEventListener("change", apply);
   }, []);
-
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -78,7 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   }
 
-  if (isMonitor) {
+  if (isMonitor || isHud) {
     return (
       <div className="fixed inset-0 overflow-hidden">{children}</div>
     );
@@ -134,7 +138,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Menu className="size-5" aria-hidden />
         </button>
         <span className="text-sm font-semibold tracking-wide text-zinc-200">
-          System Guardian
+          K.I.B.O.
         </span>
       </div>
 
@@ -171,7 +175,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <main className="sg-main min-h-0 flex-1 overflow-auto p-6 pt-16 md:p-8 md:pt-8">
+        <div className="sg-topbar hidden md:grid">
+          <span />
+          <HudClock />
+          <span />
+        </div>
+        <main className="sg-main min-h-0 flex-1 overflow-auto p-4 pt-16 md:p-6 md:pt-3">
           <PageEnter>{children}</PageEnter>
         </main>
         <AppFooter />

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useIsClient } from "@/lib/ui/use-is-client";
 
 type Props = {
   id: string;
@@ -50,13 +51,15 @@ export function CollapsibleSection({
   children,
   className = "space-y-2",
 }: Props) {
+  const hydrated = useIsClient();
+  const storedOpen = hydrated ? readOpen(storageKey, id, defaultOpen) : defaultOpen;
   const [open, setOpen] = useState(defaultOpen);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    setOpen(readOpen(storageKey, id, defaultOpen));
-    setHydrated(true);
-  }, [storageKey, id, defaultOpen]);
+  const [seenKey, setSeenKey] = useState<string | null>(null);
+  const syncKey = `${storageKey ?? ""}:${id}:${defaultOpen ? "1" : "0"}:${hydrated ? "1" : "0"}`;
+  if (hydrated && seenKey !== syncKey) {
+    setSeenKey(syncKey);
+    setOpen(storedOpen);
+  }
 
   function toggle() {
     setOpen((prev) => {

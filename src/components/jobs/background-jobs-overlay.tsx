@@ -66,7 +66,9 @@ export function BackgroundJobsOverlay() {
   const pathname = usePathname();
   const router = useRouter();
   const routerRef = useRef(router);
-  routerRef.current = router;
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
 
   const [jobs, setJobs] = useState<BackgroundJob[]>([]);
   const [collapsed, setCollapsed] = useState(false);

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import { runContainerTrivyScan } from "@/app/actions/docker-trivy";
 import { triggerCoolifyRedeployAction } from "@/app/actions/protect";
 import { CollapsibleSection } from "@/components/dashboard/collapsible-section";
@@ -141,6 +141,7 @@ export function DockerInventoryPanel({
   coolifyRedeployReady = false,
 }: Props) {
   const [scansByImage, setScansByImage] = useState(initialScans);
+  const [scanSeed, setScanSeed] = useState(initialScans);
   const [activeScan, setActiveScan] = useState<string | null>(null);
   const [activeRedeploy, setActiveRedeploy] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -150,9 +151,10 @@ export function DockerInventoryPanel({
   const [pending, startTransition] = useTransition();
 
   // Overlay refresh / page props update → keep local scan map in sync.
-  useEffect(() => {
+  if (initialScans !== scanSeed) {
+    setScanSeed(initialScans);
     setScansByImage(initialScans);
-  }, [initialScans]);
+  }
 
   const scanList = uniqueScanRecords(scansByImage);
 

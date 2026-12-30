@@ -6,8 +6,8 @@ const PAD_Y = 4;
 
 function clampDomain(values: number[], fixed?: { min: number; max: number }) {
   if (fixed) return fixed;
-  let min = Math.min(...values);
-  let max = Math.max(...values);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
   if (!Number.isFinite(min) || !Number.isFinite(max)) {
     return { min: 0, max: 1 };
   }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Check, LayoutDashboard, LayoutGrid } from "lucide-react";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import type { CrisisStage } from "@/lib/crisis/stages";
 import { applyModuleLayout } from "@/lib/monitor/module-layout";
 import type {
@@ -77,14 +77,18 @@ export function MonitorCustomArea({
 }: Props) {
   const [layout, setLayout] = useState(initialLayout);
   const [editing, setEditing] = useState(false);
+  const [layoutSeed, setLayoutSeed] = useState(initialLayout);
+  const [persistSeed, setPersistSeed] = useState(canPersist);
 
-  useEffect(() => {
+  if (canPersist !== persistSeed || initialLayout !== layoutSeed) {
+    setPersistSeed(canPersist);
+    setLayoutSeed(initialLayout);
     if (canPersist) {
       setLayout(initialLayout);
-      return;
+    } else if (typeof window !== "undefined") {
+      setLayout(readLocalUiLayout());
     }
-    setLayout(readLocalUiLayout());
-  }, [canPersist, initialLayout]);
+  }
 
   const sections = useMemo(
     () => applyModuleLayout(catalogSections, layout.monitor.modules),
@@ -107,7 +111,7 @@ export function MonitorCustomArea({
       <header className="monitor-top">
         <div>
           <div className="monitor-brand">
-            <strong>System Guardian</strong>
+            <strong>K.I.B.O.</strong>
             {checkMode === "ssh" ? " · LIVE" : ""}
           </div>
           <div className="monitor-host">

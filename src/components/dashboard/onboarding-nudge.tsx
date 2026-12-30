@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Check, Monitor, Play, Server, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useIsClient } from "@/lib/ui/use-is-client";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "sg-onboarding-dismissed";
@@ -21,24 +22,21 @@ type Props = {
 };
 
 export function OnboardingNudge({ hasServers, checkMode }: Props) {
-  const [visible, setVisible] = useState(false);
+  const hydrated = useIsClient();
+  const [dismissed, setDismissed] = useState(false);
 
-  useEffect(() => {
+  let storedDismissed = dismissed;
+  if (hydrated && !dismissed) {
     try {
-      if (window.localStorage.getItem(STORAGE_KEY) === "1") {
-        setVisible(false);
-        return;
-      }
+      storedDismissed = window.localStorage.getItem(STORAGE_KEY) === "1";
     } catch {
-      /* private mode */
+      storedDismissed = false;
     }
-    // Hide once live SSH + at least one server — setup complete.
-    if (hasServers && checkMode === "ssh") {
-      setVisible(false);
-      return;
-    }
-    setVisible(true);
-  }, [hasServers, checkMode]);
+  }
+
+  // Hide once live SSH + at least one server — setup complete.
+  const visible =
+    hydrated && !storedDismissed && !(hasServers && checkMode === "ssh");
 
   if (!visible) return null;
 
@@ -72,7 +70,7 @@ export function OnboardingNudge({ hasServers, checkMode }: Props) {
     } catch {
       /* ignore */
     }
-    setVisible(false);
+    setDismissed(true);
   }
 
   const title = !hasServers

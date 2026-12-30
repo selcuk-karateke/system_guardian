@@ -40,12 +40,12 @@ export function HistoryFilters({
     const next = new URLSearchParams();
     const from = form.get("from") as string;
     const to = form.get("to") as string;
-    const module = form.get("module") as string;
+    const moduleName = form.get("module") as string;
     const server = form.get("server") as string;
     const tab = form.get("tab") as string;
     if (from) next.set("from", new Date(from).toISOString());
     if (to) next.set("to", new Date(to).toISOString());
-    if (module) next.set("module", module);
+    if (moduleName) next.set("module", moduleName);
     if (server) next.set("server", server);
     if (tab) next.set("tab", tab);
     router.push(`/history?${next.toString()}`);

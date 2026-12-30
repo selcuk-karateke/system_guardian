@@ -97,7 +97,7 @@ export default async function SecurityPage({
         <div>
           <h1 className="text-3xl font-bold">Sicherheit</h1>
           <p className="text-zinc-400 mt-2 text-sm max-w-3xl">
-            System Guardian baut SIEM-Funktionen schrittweise ein – schlank per SSH,
+            K.I.B.O. baut SIEM-Funktionen schrittweise ein – schlank per SSH,
             ohne Wazuh/Kibana. Ausführlich:{" "}
             <Link href="/docs/security" className="text-sky-400 underline">
               Security-Doku

@@ -1,0 +1,21 @@
+/* K.I.B.O. overlay: Kawai type and cream/gold, keep the command-centre layout. */
+
+.jsos-hud-root .brand-name,
+.jsos-hud-root .core-name,
+.jsos-hud-root .clock-time {
+  letter-spacing: -0.04em;
+  font-weight: 500;
+  color: #fff5e1;
+  text-shadow: none;
+}
+
+.jsos-hud-root .brand-sub,
+.jsos-hud-root .core-sub {
+  letter-spacing: 0.08em;
+  text-transform: none;
+  color: rgba(230, 235, 255, 0.55);
+}
+
+.jsos-hud-root .scanline {
+  opacity: 0.22;
+}

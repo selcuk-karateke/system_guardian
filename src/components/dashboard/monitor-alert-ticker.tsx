@@ -33,10 +33,14 @@ export function MonitorAlertTicker({ alerts, intervalMs = 3000 }: Props) {
 
   const [index, setIndex] = useState(0);
   const [tick, setTick] = useState(0);
-
-  useEffect(() => {
+  const headId = sorted[0]?.id ?? "";
+  const [headSeed, setHeadSeed] = useState(headId);
+  const [lenSeed, setLenSeed] = useState(sorted.length);
+  if (headId !== headSeed || sorted.length !== lenSeed) {
+    setHeadSeed(headId);
+    setLenSeed(sorted.length);
     setIndex(0);
-  }, [sorted.length, sorted[0]?.id]);
+  }
 
   useEffect(() => {
     if (sorted.length <= 1) return;

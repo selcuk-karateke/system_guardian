@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { CrisisStage } from "@/lib/crisis/stages";
 import type { BackgroundJob, JobKind } from "@/lib/jobs/types";
+import {
+  GLOBE_HUD_STATE_LABEL,
+  resolveGlobeHudState,
+} from "@/lib/monitor/globe-state";
+import { useMonitorPowerSave } from "./monitor-power-save";
 
 function actionWord(kind: JobKind): string {
   if (kind === "trivy_scan" || kind === "trivy_batch") return "SCAN";
@@ -11,15 +17,15 @@ function actionWord(kind: JobKind): string {
   return "CHECK";
 }
 
-/** Compact “ · SCAN” suffix for globe/header — no badge. */
-export function MonitorLiveActionSuffix() {
+function useLiveGlobeJob(): BackgroundJob | null {
   const [job, setJob] = useState<BackgroundJob | null>(null);
+  const powerSave = useMonitorPowerSave();
 
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const tick = async () => {
-      let delay = 12_000;
+      let delay = powerSave ? 15_000 : 12_000;
       try {
         const res = await fetch("/api/jobs", { cache: "no-store" });
         if (res.ok && !cancelled) {
@@ -32,7 +38,7 @@ export function MonitorLiveActionSuffix() {
               (j) => j.status === "queued" || j.status === "running",
             );
             setJob(live ?? null);
-            if (live) delay = 2000;
+            if (live) delay = powerSave ? 15_000 : 2000;
           }
         }
       } catch {
@@ -45,13 +51,42 @@ export function MonitorLiveActionSuffix() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [powerSave]);
 
-  if (!job) return null;
+  return job;
+}
+
+/** Compact globe HUD state: IDLE / CHECKING / INCIDENT, plus job action. */
+export function MonitorGlobeHudState({
+  crisisStage,
+}: {
+  crisisStage: CrisisStage | null;
+}) {
+  const job = useLiveGlobeJob();
+  const state = resolveGlobeHudState({
+    crisisStage,
+    jobActive: job != null,
+  });
+
   return (
-    <span className="monitor-live-action" title={job.label}>
-      {" "}
-      · {actionWord(job.kind)}
-    </span>
+    <>
+      <span
+        className={`monitor-globe-state monitor-globe-state--${state}`}
+        title={
+          state === "incident" && crisisStage != null
+            ? `Crisis S${crisisStage}`
+            : GLOBE_HUD_STATE_LABEL[state]
+        }
+      >
+        {" "}
+        · {GLOBE_HUD_STATE_LABEL[state]}
+      </span>
+      {job ? (
+        <span className="monitor-live-action" title={job.label}>
+          {" "}
+          · {actionWord(job.kind)}
+        </span>
+      ) : null}
+    </>
   );
 }

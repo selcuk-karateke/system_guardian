@@ -160,7 +160,8 @@ function discoverApiPaths(): string[] {
       if (name.isDirectory()) walk(full);
       else if (name.name === "route.ts") {
         const rel = relative(apiRoot, dir).replace(/\\/g, "/");
-        paths.push(rel === "" ? "/api" : `/api/${rel}`);
+        const routePath = rel === "" ? "/api" : `/api/${rel}`;
+        paths.push(routePath.replace(/\[([^\]]+)\]/g, "{$1}"));
       }
     }
   };
@@ -176,7 +177,7 @@ function checkOpenApi() {
   }
   const yaml = read(specPath);
   const specPaths = new Set<string>();
-  for (const m of yaml.matchAll(/^\s+(\/api\/[a-z0-9\-_/./]+):/gm)) {
+  for (const m of yaml.matchAll(/^\s+(\/api\/[a-z0-9\-_/./{}]+):/gm)) {
     specPaths.add(m[1]);
   }
 

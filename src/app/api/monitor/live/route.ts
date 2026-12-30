@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Fresh agent snapshot for monitor Load/RAM/Disk + egress/talker.
- * Short-lived JSON for client poll (~5s in Live mode).
+ * Short-lived JSON snapshot. Monitor wall prefers `/api/monitor/live/stream`.
  */
 export async function GET(req: NextRequest) {
   const gate = await requireApiSession();

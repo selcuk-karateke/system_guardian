@@ -19,6 +19,8 @@ import {
   readMonitorRefreshMode,
   writeMonitorRefreshMode,
 } from "@/lib/monitor/refresh-mode";
+import { useIsClient } from "@/lib/ui/use-is-client";
+import { useMonitorPowerSave } from "./monitor-power-save";
 
 type RefreshGuard = { lastAt: number };
 function refreshGuard(): RefreshGuard {
@@ -64,20 +66,17 @@ export function MonitorAutoRefresh({
 }) {
   const router = useRouter();
   const routerRef = useRef(router);
-  routerRef.current = router;
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
 
   // Prefer in-memory / localStorage on first client paint — avoids 1 Min flash.
   const [mode, setModeState] = useState<MonitorRefreshMode>(() =>
     readMonitorRefreshMode(),
   );
-  const [ready, setReady] = useState(false);
+  const ready = useIsClient();
 
-  useEffect(() => {
-    const stored = readMonitorRefreshMode();
-    setModeState(stored);
-    setReady(true);
-  }, []);
-
+  useMonitorPowerSave();
   const option = getMonitorRefreshOption(mode);
 
   const setMode = useCallback((next: MonitorRefreshMode) => {

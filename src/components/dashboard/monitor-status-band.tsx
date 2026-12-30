@@ -8,6 +8,7 @@ import {
 } from "@/lib/crisis/stages";
 import { cn } from "@/lib/utils";
 import { MonitorRefreshSelect } from "./monitor-auto-refresh";
+import { MonitorPowerSaveToggle } from "./monitor-power-save";
 import { GlyphTicker } from "./glyph-ticker";
 
 const POLL_ACTIVE_MS = 2000;
@@ -255,6 +256,10 @@ export const MonitorStatusBand = memo(function MonitorStatusBand({
             ·
           </span>
           <MonitorRefreshSelect className="monitor-status-refresh" />
+          <span className="monitor-status-meta-sep" aria-hidden>
+            ·
+          </span>
+          <MonitorPowerSaveToggle className="monitor-status-save" />
         </p>
       </div>
     </section>

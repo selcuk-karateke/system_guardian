@@ -394,7 +394,7 @@ export function satelliteXyz(
   const O = (sat.raan * Math.PI) / 180;
 
   // Equatorial circle in XZ matching globe lon (z = −sin lon), then incline + RAAN.
-  let x = r * Math.cos(anomaly);
+  const x = r * Math.cos(anomaly);
   let y = 0;
   let z = -r * Math.sin(anomaly);
 

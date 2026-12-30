@@ -57,6 +57,7 @@ import {
   measureSquareLayout,
   rayPadFor,
 } from "@/lib/geo/globe-overlay-layout";
+import { readMonitorPowerSave } from "@/lib/monitor/power-save";
 type Status = "healthy" | "warning" | "critical";
 
 type Props = {
@@ -85,6 +86,8 @@ type Props = {
   liveFlightsAt?: string | null;
   /** Live CelesTrak/SGP4 positions — null = stylized demo orbits. */
   liveSatellites?: LiveSatellite[] | null;
+  /** When set, overrides the monitor-wall power-save flag (HUD uses its own setting). */
+  powerSave?: boolean;
 };
 
 export type MonitorGlobeHandle = {
@@ -2051,6 +2054,7 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
       liveFlights = null,
       liveFlightsAt = null,
       liveSatellites = null,
+      powerSave,
     },
     ref,
   ) {
@@ -2074,6 +2078,7 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
   const liveFlightsRef = useRef(liveFlights);
   const liveFlightsAtRef = useRef(liveFlightsAt);
   const liveSatsRef = useRef(liveSatellites);
+  const powerSaveRef = useRef(powerSave);
   statusRef.current = status;
   attacksRef.current = attackMarkers;
   sessionsRef.current = sessionMarkers;
@@ -2089,6 +2094,7 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
   liveFlightsRef.current = liveFlights;
   liveFlightsAtRef.current = liveFlightsAt;
   liveSatsRef.current = liveSatellites;
+  powerSaveRef.current = powerSave;
 
   useImperativeHandle(ref, () => ({
     resetView: () => resetViewRef.current(),
@@ -2546,12 +2552,16 @@ export const MonitorGlobe = forwardRef<MonitorGlobeHandle, Props>(
     };
 
     let lastFrameAt = 0;
-    // Wall/TV: 30fps is enough and cuts OLED compositing flicker hard
-    const minFrameMs = interactive ? 0 : 1000 / 30;
 
     const tick = (frameTime = performance.now()) => {
       if (destroyed) return;
       raf = requestAnimationFrame(tick);
+      // Power save 15fps; wall/TV 30fps; interactive globe stays uncapped.
+      const minFrameMs = (powerSaveRef.current ?? readMonitorPowerSave())
+        ? 1000 / 15
+        : interactive
+          ? 0
+          : 1000 / 30;
       if (frameTime - lastFrameAt < minFrameMs) return;
       lastFrameAt = frameTime;
 

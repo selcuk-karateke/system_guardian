@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Original JSOS HUD source, kept 1:1.
+    "src/jsos-hud/**",
   ]),
 ]);
 

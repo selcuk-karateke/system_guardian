@@ -1,0 +1,3 @@
+space-bg-002.jpg is copied from jincocodev/openclaw-jarvis-ui
+(https://github.com/jincocodev/openclaw-jarvis-ui), ISC License,
+Copyright (c) 2026 JincocoDev.

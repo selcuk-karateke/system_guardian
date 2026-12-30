@@ -26,7 +26,7 @@ export default function SecurityDocsPage() {
             <strong className="text-zinc-400">SIEM-Klassiker:</strong> {c.siem}
           </p>
           <p>
-            <strong className="text-zinc-400">System Guardian:</strong>{" "}
+            <strong className="text-zinc-400">K.I.B.O.:</strong>{" "}
             {c.guardian}
           </p>
           <p className="text-sky-400/90">{c.why}</p>

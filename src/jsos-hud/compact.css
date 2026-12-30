@@ -1,0 +1,108 @@
+/* Keep the existing desktop grid. On narrow screens the extras form one scrollable toolbar. */
+.bar-extras { display: contents; }
+
+.stage.compact {
+  inset: 0;
+  .hud {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  }
+  .sidebar {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+  }
+  .sidebar .brand { display: none; }
+  .sidebar .nav {
+    flex: 1;
+    min-width: 0;
+    flex-direction: row;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+  .nav-item { flex: none; white-space: nowrap; }
+  .nav-item, .cmd, .icon-btn, .env-chip { min-height: 44px; }
+  .sidebar .focus-btn { flex: none; width: 44px; height: 44px; gap: 0; margin: 0; font-size: 0; }
+  .main, .hud.is-detail .main { grid-template-rows: auto minmax(0, 1fr); gap: 4px; }
+  .topbar { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  .gw-warn { max-width: 100%; font-size: 12px; padding: 4px 8px; }
+  .clock-time { font-size: 19px; }
+  .clock-date { font-size: 11px; }
+  .hud .main > .home {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    gap: 10px;
+    transform: none;
+  }
+  .home > *, .home-bottom > * { flex: none; }
+  .home > .core-panel { order: -2; height: clamp(140px, 24dvh, 220px); }
+  .home > .commands { order: -1; }
+  .home-bottom { display: flex; flex-direction: column; }
+  .hud.is-focus .home > :not(.core-panel) { display: none; }
+  .hud.is-focus .home > .core-panel { flex: 1; }
+
+  .hud .main > .detail-area { min-width: 0; margin: 0; }
+  .view { min-width: 0; padding: 10px; }
+  .view-head, .view-actions, .composer-row, .modal-foot { flex-wrap: wrap; gap: 6px; }
+  .view-actions { max-width: 100%; }
+  .view-actions:has(.wr-room-menu) { width: 100%; }
+  .wr-room-menu { margin-inline-start: auto; }
+  .wr-room-menu .popover.align-right {
+    width: min(320px, calc(100vw - 42px));
+    min-width: 0;
+    max-height: min(420px, 52dvh);
+  }
+  .wr-room-menu .pop-toggle { flex-wrap: wrap; }
+  .view-body { padding-right: 0; }
+  .card-grid, .settings-grid, .agent-files, .split, .briefing-grid, .wr, .brain-layout {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+  .card-grid.is-fit, .card-grid.small { grid-template-columns: minmax(0, 1fr); }
+  .view-body:has(> .brain-layout) { display: block; overflow-y: auto; }
+  .brain-layout { height: auto; align-content: start; }
+  .brain-stage { display: flex; flex-direction: column; min-height: 0; }
+  .brain-stage > .brain-scene { flex: none; height: clamp(250px, 36dvh, 400px); }
+  .brain-stage > .brain-legend, .brain-stage > .brain-hint {
+    position: static;
+    max-width: 100%;
+    padding: 6px 12px;
+  }
+  .brain-stage > .brain-legend { flex-wrap: wrap; gap: 4px 12px; }
+  .brain-stage > .brain-hint { text-align: left; }
+  .wr-side { position: static; }
+  .sess-group .trow-tools { opacity: 1; }
+  .modal { width: min(100%, 560px); max-height: 92dvh; overflow: auto; }
+  .chat-dock.is-side { top: 0; left: 0; width: 100%; }
+  .chat-dock.is-bottom.is-open { height: min(48dvh, 430px); }
+
+  .bottombar { display: flex; flex-direction: column; gap: 4px; padding: 4px; }
+  .bar-extras {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    width: 100%;
+  }
+  .bar-extras > * { flex: none; }
+  .bar-chat { position: relative; inset: auto; width: 100%; height: auto; }
+  .bar-chat[data-chat-hidden] { height: 0; }
+  .bar-stack { position: relative; }
+  .bar-stack > .composer { padding: 6px 8px; max-height: 36dvh; overflow-y: auto; }
+  .bar-chat .composer-row { margin-left: 0; flex-wrap: wrap; }
+  .bar-sheet-slot .popover.is-sheet { bottom: 0; max-height: min(52dvh, 450px); overflow: auto; padding-bottom: 10px; }
+  .popover:not(.is-sheet) { max-width: min(95vw, 440px); }
+  input, select, textarea, .bar-chat .composer textarea { font-size: 16px; }
+  .boot-stage { gap: 0; }
+  .boot-checks { display: none; }
+  .boot-core { width: min(75vw, 46dvh); height: min(75vw, 46dvh); }
+  .boot-emblem { width: 86%; height: 86%; }
+  .boot-wave { max-width: 100%; }
+  .boot-foot { text-align: center; }
+}

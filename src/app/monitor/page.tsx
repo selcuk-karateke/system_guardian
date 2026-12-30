@@ -47,7 +47,7 @@ import {
 } from "@/lib/runtime-config";
 import { displayHostFromServer } from "@/lib/server-scope";
 import { listActiveServers } from "@/lib/servers";
-import { formatUptime } from "@/lib/utils";
+import { formatMonitorUptime } from "@/lib/monitor/uptime";
 import { getSessionUser } from "@/lib/auth/session";
 import { defaultUiLayout } from "@/lib/ui-layout";
 import { getUiLayoutForUser } from "@/lib/ui-layout-store";
@@ -182,7 +182,7 @@ export default async function MonitorPage({
 
   const uptimeFormatted =
     overview?.metrics?.uptimeSeconds != null
-      ? formatUptime(overview.metrics.uptimeSeconds)
+      ? formatMonitorUptime(overview.metrics.uptimeSeconds)
       : "—";
 
   const inventory = inventoryFromCheckData(checkData.server_health ?? null);
@@ -214,7 +214,7 @@ export default async function MonitorPage({
           cpuCores,
           uptimeFormatted:
             liveHost.uptimeSec != null
-              ? formatUptime(liveHost.uptimeSec)
+              ? formatMonitorUptime(liveHost.uptimeSec)
               : uptimeFormatted,
           uptimeLines: snapshotCards.uptime.lines,
           seed: snapshotCards,

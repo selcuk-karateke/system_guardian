@@ -23,6 +23,11 @@ export function isHealthPath(pathname: string): boolean {
   return pathname === "/api/health" || pathname.startsWith("/api/health/");
 }
 
+/** Admin machine API: no dashboard session; handler checks Bearer API_SECRET. */
+export function isMachineApiPath(pathname: string): boolean {
+  return pathname === "/api/v1" || pathname.startsWith("/api/v1/");
+}
+
 export type GateDecision =
   | { type: "allow" }
   | { type: "unauthorized" }
@@ -54,7 +59,11 @@ export function decideRequestGate(input: {
     return { type: "unauthorized" };
   }
 
-  if (isPublicPath(pathname) || pathname.startsWith("/api/status")) {
+  if (
+    isPublicPath(pathname) ||
+    pathname.startsWith("/api/status") ||
+    isMachineApiPath(pathname)
+  ) {
     return { type: "allow" };
   }
 

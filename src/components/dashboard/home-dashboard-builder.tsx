@@ -15,7 +15,7 @@ import {
   Server,
   X,
 } from "lucide-react";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { saveUiLayoutAction } from "@/app/actions/ui-layout";
 import { AlertList } from "@/components/dashboard/alert-list";
 import { CrisisStageBadge } from "@/components/dashboard/crisis-stage-badge";
@@ -107,17 +107,21 @@ export function HomeDashboardBuilder({
   const [dragId, setDragId] = useState<HomeWidgetId | null>(null);
   const [overId, setOverId] = useState<HomeWidgetId | null>(null);
   const [pending, startTransition] = useTransition();
+  const [layoutSeed, setLayoutSeed] = useState(initialLayout.home);
+  const [persistSeed, setPersistSeed] = useState(canPersist);
 
-  useEffect(() => {
+  if (canPersist !== persistSeed || initialLayout.home !== layoutSeed) {
+    setPersistSeed(canPersist);
+    setLayoutSeed(initialLayout.home);
     if (canPersist) {
       setHome(initialLayout.home);
       setDraft(initialLayout.home);
-      return;
+    } else if (typeof window !== "undefined") {
+      const local = readLocalUiLayout().home;
+      setHome(local);
+      setDraft(local);
     }
-    const local = readLocalUiLayout().home;
-    setHome(local);
-    setDraft(local);
-  }, [canPersist, initialLayout.home]);
+  }
 
   function startEdit() {
     setDraft(home);

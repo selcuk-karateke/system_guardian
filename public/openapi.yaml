@@ -3,15 +3,16 @@ info:
   title: System Guardian API
   version: 0.1.0
   description: |
-    HTTP-API für Health, Status (Bots), Cron-Trigger und Historie.
+    HTTP-API für Health, Status (Bots), Admin-Maschinen-API, Cron-Trigger und Historie.
 
     **Auth-Übersicht**
     - Cron: `Authorization: Bearer <CRON_SECRET>`
-    - Status-API: `Authorization: Bearer <API_SECRET>`
+    - Status-API und `/api/v1/*`: `Authorization: Bearer <API_SECRET>` (Admin)
     - Health: öffentlich
     - Agent ingest/install/bundle: öffentlich (Ingest mit per-server Agent-Token)
     - History: Dashboard-Session (Cookie), wenn Auth aktiv ist
     - Jobs: Dashboard-Session (Cookie), wenn Auth aktiv ist
+    - HUD (`/api/hud/*`): Dashboard-Session plus geprüfte Cloudflare-Access-Identität; ohne Access-Header kein Gateway-Aufruf
     - Login: `POST /api/auth/login` (Passwort, dann TOTP; Pending-Cookie)
     - Logout: `POST /api/auth/logout`
   contact:
@@ -22,9 +23,11 @@ servers:
 tags:
   - name: Health
   - name: Status
+  - name: Machine
   - name: Cron
   - name: History
   - name: Jobs
+  - name: Hud
   - name: Agent
   - name: Auth
 paths:
@@ -59,7 +62,7 @@ paths:
       summary: Frische Agent-Metriken (Host + Egress)
       description: |
         JSON-Snapshot vom Host-Agent (Load/RAM/Disk/Uptime + Egress/Talker).
-        Monitor-Wall pollt alle ~5s im Live-/Intervall-Modus. Session-Auth wenn AUTH aktiv.
+        Fallback wenn SSE nicht verfügbar. Session-Auth wenn AUTH aktiv.
       operationId: monitorLive
       parameters:
         - name: serverId
@@ -73,6 +76,37 @@ paths:
           description: Live-Snapshot (host + egress) oder online=false
         "400":
           description: serverId fehlt
+
+  /api/monitor/live/stream:
+    get:
+      tags: [Monitor]
+      summary: Live-Metriken per SSE
+      description: |
+        Server-Sent Events mit dem gleichen Payload wie `GET /api/monitor/live`.
+        Monitor-Wall abonniert im Live-/Intervall-Modus. `intervalMs` 2000–300000.
+        Session-Auth wenn AUTH aktiv.
+      operationId: monitorLiveStream
+      parameters:
+        - name: serverId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: intervalMs
+          in: query
+          schema:
+            type: integer
+            default: 5000
+            minimum: 2000
+            maximum: 300000
+      responses:
+        "200":
+          description: text/event-stream mit Live-Snapshots
+        "400":
+          description: serverId fehlt
+        "401":
+          description: Unauthorized (wenn Auth aktiv)
 
   /api/monitor/sky:
     get:
@@ -193,6 +227,252 @@ paths:
         "503":
           description: API nicht konfiguriert oder DB nicht erreichbar
 
+  /api/v1/status:
+    get:
+      tags: [Machine]
+      summary: Admin-Lage (Status, Crisis, Server)
+      description: Admin-Maschinen-API. Bearer `API_SECRET`. Keine Server-Secrets.
+      operationId: getMachineStatus
+      security:
+        - bearerApi: []
+      responses:
+        "200":
+          description: Aggregat plus Server-Kurzliste
+        "401":
+          description: Fehlendes oder falsches Bearer-Token
+        "503":
+          description: API nicht konfiguriert oder DB nicht erreichbar
+
+  /api/v1/servers:
+    get:
+      tags: [Machine]
+      summary: Aktive Server mit Status
+      operationId: listMachineServers
+      security:
+        - bearerApi: []
+      responses:
+        "200":
+          description: Serverliste ohne Secrets
+        "401":
+          description: Unauthorized
+
+  /api/v1/servers/{id}:
+    get:
+      tags: [Machine]
+      summary: Server-Detail inkl. Modulstatus
+      operationId: getMachineServer
+      security:
+        - bearerApi: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Übersicht, Config-Flags, Module
+        "400":
+          description: Ungültige ID
+        "401":
+          description: Unauthorized
+        "404":
+          description: Server nicht gefunden
+
+  /api/v1/alerts:
+    get:
+      tags: [Machine]
+      summary: Alerts lesen
+      operationId: listMachineAlerts
+      security:
+        - bearerApi: []
+      parameters:
+        - name: serverId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: open
+          in: query
+          schema:
+            type: boolean
+            default: true
+        - name: includeInfo
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+      responses:
+        "200":
+          description: Alert-Liste
+        "401":
+          description: Unauthorized
+
+  /api/v1/alerts/{id}:
+    get:
+      tags: [Machine]
+      summary: Einzelnen Alert lesen
+      operationId: getMachineAlert
+      security:
+        - bearerApi: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Alert
+        "401":
+          description: Unauthorized
+        "404":
+          description: Alert nicht gefunden
+
+  /api/v1/checks:
+    get:
+      tags: [Machine]
+      summary: Letzte Check-Stände
+      operationId: listMachineChecks
+      security:
+        - bearerApi: []
+      parameters:
+        - name: serverId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: module
+          in: query
+          schema:
+            type: string
+        - name: full
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: true liefert `check_runs.data`
+      responses:
+        "200":
+          description: Check-Summary oder volle Läufe
+        "401":
+          description: Unauthorized
+
+  /api/v1/docker:
+    get:
+      tags: [Machine]
+      summary: Docker-Inventar aus letztem Check
+      operationId: getMachineDocker
+      security:
+        - bearerApi: []
+      parameters:
+        - name: serverId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Inventar-Gruppen
+        "400":
+          description: serverId fehlt
+        "401":
+          description: Unauthorized
+        "404":
+          description: Server nicht gefunden
+
+  /api/v1/live:
+    get:
+      tags: [Machine]
+      summary: Frische Agent-Metriken
+      operationId: getMachineLive
+      security:
+        - bearerApi: []
+      parameters:
+        - name: serverId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Host + Egress oder online=false
+        "400":
+          description: serverId fehlt
+        "401":
+          description: Unauthorized
+        "404":
+          description: Server nicht gefunden
+
+  /api/v1/jobs:
+    get:
+      tags: [Machine]
+      summary: Hintergrund-Jobs
+      operationId: getMachineJobs
+      security:
+        - bearerApi: []
+      responses:
+        "200":
+          description: Aktive und kürzlich beendete Jobs
+        "401":
+          description: Unauthorized
+
+  /api/v1/history:
+    get:
+      tags: [Machine]
+      summary: Timeline / Point-in-time Checks
+      operationId: getMachineHistory
+      security:
+        - bearerApi: []
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: module
+          in: query
+          schema:
+            type: string
+        - name: serverId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: mode
+          in: query
+          schema:
+            type: string
+            enum: [range, point]
+            default: range
+        - name: full
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Historien-Daten ohne Server-Secrets
+        "400":
+          description: Ungültige Query
+        "401":
+          description: Unauthorized
+
   /api/cron/server:
     get:
       tags: [Cron]
@@ -285,6 +565,142 @@ paths:
                       additionalProperties: true
         "401":
           description: Unauthorized (wenn Auth aktiv)
+
+  /api/hud/globe:
+    get:
+      tags: [Hud]
+      summary: Globus-Marker für das HUD
+      description: |
+        Dashboard-Session nötig. Dieselbe Lage wie /monitor/globe:
+        Status plus Angriffs-, Session-, Web- und Home-Marker. Kein OpenClaw-Aufruf.
+      operationId: getHudGlobe
+      responses:
+        "200":
+          description: Globus-Sicht für das HUD
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401":
+          description: Unauthorized
+        "503":
+          description: Globus nicht erreichbar
+
+  /api/hud/overview:
+    get:
+      tags: [Hud]
+      summary: Guardian-Lage für die Kommandozentrale
+      description: |
+        Dashboard-Session nötig. Liefert Server und offene Alerts ohne Secrets
+        und ohne OpenClaw-Aufruf.
+      operationId: getHudOverview
+      responses:
+        "200":
+          description: Ops-Snapshot für das HUD
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401":
+          description: Unauthorized
+        "503":
+          description: Lage nicht erreichbar
+
+  /api/hud/status:
+    get:
+      tags: [Hud]
+      summary: HUD-Bereitschaft ohne Gateway-Aufruf
+      description: |
+        Dashboard-Session nötig. Meldet, ob Access-Identität und Gateway-URL gesetzt sind.
+        Öffnet keine OpenClaw-Verbindung.
+      operationId: getHudStatus
+      responses:
+        "200":
+          description: Status für die HUD-Seite
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401":
+          description: Unauthorized
+
+  /api/hud/sessions:
+    get:
+      tags: [Hud]
+      summary: OpenClaw-Sessions der Access-Person
+      description: |
+        Dashboard-Session plus geprüfte Access-Header. Ohne Identität kein Gateway-Aufruf.
+        Guardian sendet keinen gemeinsamen Admin-Token.
+      operationId: getHudSessions
+      responses:
+        "200":
+          description: Sessionsicht der Person
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401":
+          description: Session oder Access-Identität fehlt
+        "503":
+          description: Access oder Gateway nicht konfiguriert
+
+  /api/hud/chat:
+    get:
+      tags: [Hud]
+      summary: Chatverlauf einer Session
+      operationId: getHudChat
+      parameters:
+        - in: query
+          name: sessionKey
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Anzeigbare Nachrichten
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          description: sessionKey fehlt
+        "401":
+          description: Session oder Access-Identität fehlt
+    post:
+      tags: [Hud]
+      summary: Nachricht an die gewählte Session senden
+      operationId: postHudChat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionKey, message]
+              properties:
+                sessionKey:
+                  type: string
+                message:
+                  type: string
+                idempotencyKey:
+                  type: string
+      responses:
+        "200":
+          description: Send angenommen
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          description: Ungültige Eingabe
+        "401":
+          description: Session oder Access-Identität fehlt
 
   /api/history:
     get:

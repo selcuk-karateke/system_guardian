@@ -32,6 +32,7 @@ Lokal (Windows-Dev): `CHECK_MODE=mock` – keine echten SSH-Calls, Fixtures in `
 │                 │◄──── SSH (CHECKS) ───────│                      │
 │  docker, mdadm, │                          │  UI: / /monitor …    │
 │  journal, ss    │                          │  API: /api/status    │
+│                 │                          │  Admin: /api/v1/*    │
 └─────────────────┘                          └──────────┬───────────┘
                                                         │
                                               Telegram / Discord / SMTP
@@ -41,6 +42,7 @@ Lokal (Windows-Dev): `CHECK_MODE=mock` – keine echten SSH-Calls, Fixtures in `
 |---------|-----|---------|
 | UI | `src/app/` | Dashboard, Monitor, Settings |
 | Cron-API | `src/app/api/cron/` | Geplante Check-Batches |
+| Admin-API | `src/app/api/v1/` | Lesen für Admins/Agents (`API_SECRET`) |
 | Checks | `src/lib/checks/` | Ein Modul ≈ ein Check |
 | SSH | `src/lib/ssh/` | Live-Client + Mock |
 | Alerts | `src/lib/alerts/` | Dedup, Persistenz, Auto-Resolve |
@@ -56,6 +58,7 @@ Lokal (Windows-Dev): `CHECK_MODE=mock` – keine echten SSH-Calls, Fixtures in `
 | Route | Inhalt | Typische Ops-Frage |
 |-------|--------|--------------------|
 | `/` | Globaler Status, offene Alerts | „Ist gerade etwas kritisch?“ |
+| `/hud` | K.I.B.O.-HUD mit Guardian-Globus; Chat über OpenClaw wenn Access und Gateway-Env da sind | „Mit dem Agenten sprechen“ |
 | `/monitor` | TV-Wand, Kacheln, Ticker | „Auf dem NOC-Screen“ |
 | `/infrastructure` | Server, RAID, Backups, Logs, SSL… | „CPU/Disk/Backup?“ |
 | `/docker` | Container-Inventar, Trivy on-demand | „Welche Container laufen?“ |
@@ -158,6 +161,7 @@ Alles in `.env` / Coolify Env (Vorlage: `.env.example`).
 | Cron-Schutz | `CRON_SECRET` |
 | Dashboard-Login | `AUTH_SECRET` plus User (ENV oder DB); Passwort und Pflicht-TOTP |
 | Bot-API | `API_SECRET` → `GET /api/status` |
+| Admin-API | `API_SECRET` → `GET /api/v1/*` (lesen) |
 | Notify | `TELEGRAM_*`, `DISCORD_WEBHOOK_URL`, `SMTP_*` |
 | Schwellen | `THRESHOLD_CPU_*`, `THRESHOLD_RAM_*`, `THRESHOLD_DISK_*`, … |
 | Trust | `TRUSTED_LOGIN_IPS`, `TRUSTED_OUTBOUND_IPS` |
@@ -197,7 +201,26 @@ Im UI: Reload-/Check-Buttons auf Dashboard und `/monitor`.
 |----------|------|-------|
 | `GET /api/health` | öffentlich | Liveness |
 | `GET /api/status` | `Bearer API_SECRET` | Globaler Status für Bots |
+| `GET /api/v1/status` | `Bearer API_SECRET` | Admin-Lage inkl. Server |
+| `GET /api/v1/servers` | `Bearer API_SECRET` | Serverliste ohne Secrets |
+| `GET /api/v1/alerts` | `Bearer API_SECRET` | Offene Alerts |
+| `GET /api/v1/checks` | `Bearer API_SECRET` | Letzte Modulstände |
+| `GET /api/monitor/live/stream` | Session (UI) | Live-Metriken per SSE |
+| `GET /jarvis-hud/api/snapshot` | Session (UI) | JSOS-Dashboard aus Guardian-Lage |
+| `GET /jarvis-hud/api/stream` | Session (UI) | JSOS-Live-Snapshot per SSE |
+| `GET /api/hud/overview` | Session (UI) | Server und Alerts für die Kommandozentrale |
+| `GET /api/hud/globe` | Session (UI) | Globus-Marker wie `/monitor/globe` |
+| `GET /api/hud/status` | Session (UI) | HUD bereit? ohne Gateway-Call |
+| `GET /api/hud/sessions` | Session + Access-Identität | OpenClaw-Sessions der Person |
+| `GET/POST /api/hud/chat` | Session + Access-Identität | `chat.history` / `chat.send` |
 | `GET /api/history` | Session (UI) | Timeline JSON |
+
+Admin-Lesen (curl):
+
+```bash
+curl -H "Authorization: Bearer $API_SECRET" https://guardian.example/api/v1/status
+curl -H "Authorization: Bearer $API_SECRET" https://guardian.example/api/v1/alerts
+```
 
 Vollständige Spec: [/docs/api](/docs/api) (Redoc).
 
@@ -250,6 +273,8 @@ Agent-/Dev-Einstieg: [AGENTS.md](../AGENTS.md).
 | Alles mock / keine Live-Daten | `CHECK_MODE=ssh` + Key/Host |
 | Cron 401 | `Authorization: Bearer <CRON_SECRET>` |
 | UI offen ohne Login | Production: `AUTH_*` setzen |
+| `/hud` Chat: Access-Identität fehlt | Request kommt ohne Cloudflare-Access-Header. `/hud` hinter Access legen; lokal ohne Access bleibt Chat zu |
+| `/hud` OpenClaw Nicht verknüpft | `OPENCLAW_GATEWAY_URL` + Origin setzen; Guardian muss das interne Gateway im Docker-Netz erreichen. Setup: [COOLIFY.md](./COOLIFY.md) |
 | CRITICAL oben, aber kaum Warn-Kacheln | Stale Alerts / Legacy-Module – Auto-Resolve + Monitor filtert Placeholders |
 | Backup immer CRITICAL | `BACKUP_PATHS` zeigt auf den Host, den SSH trifft (NAS nur wenn SSH-Ziel) |
 | hermes / :443 Outbound Warn | Oft Telegram/Cloudflare – Severity ist WARNING, nicht CRITICAL; Trust prüfen |

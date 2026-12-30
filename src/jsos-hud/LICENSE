@@ -1,0 +1,39 @@
+JSOS HUD licensing
+
+The MIT grant below covers the original JSOS HUD code and documentation.
+Other components retain their own terms, including when embedded in
+generated files. Keep the corresponding notices with redistributed copies.
+
+* The three bundled openWakeWord models are supplied for noncommercial
+  use under CC-BY-NC-SA-4.0. See plugin/MODEL-NOTICES.md for attribution,
+  original downloads, checksums and redistribution terms.
+  https://creativecommons.org/licenses/by-nc-sa/4.0/
+* The brain visualization adapts Johnson J's Detailed Human Brain Model
+  (NIH 3D, 3DPX-021161) under CC-BY-4.0. The mesh was sampled into
+  48,000 points, rotated and scaled.
+  https://3d.nih.gov/entries/3DPX-021161
+  https://creativecommons.org/licenses/by/4.0/
+* The JSOS project supplied its icon for distribution with JSOS HUD.
+* Library and font licenses appear in THIRD-PARTY-LICENSES.md.
+
+MIT License
+
+Copyright (c) 2026 JSOS HUD contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
