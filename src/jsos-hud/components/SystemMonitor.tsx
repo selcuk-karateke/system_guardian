@@ -41,6 +41,7 @@ interface SystemPart {
 }
 
 const gb = (bytes?: number) => (bytes === undefined ? '—' : bytes >= 1e12 ? `${num(bytes / 1e12, 1)} TB` : `${num(bytes / 1e9, bytes >= 1e11 ? 0 : 1)} GB`);
+const diskGb = (bytes?: number) => (bytes === undefined ? '—' : bytes >= 1024 ** 4 ? `${num(bytes / 1024 ** 4, 1)} TB` : `${num(bytes / 1024 ** 3, bytes >= 100 * 1024 ** 3 ? 0 : 1)} GB`);
 
 function upFor(sec: number) {
   const d = Math.floor(sec / 86400);
@@ -122,7 +123,7 @@ function PartDetails({ part }: { part: Part }) {
               <div>
                 <strong>{x.mount}</strong>
                 <span>{x.fs}</span>
-                <em>{t(`${gb(x.used)} von ${gb(x.total)} · ${gb(x.free)} frei`, `${gb(x.used)} of ${gb(x.total)} · ${gb(x.free)} free`)}</em>
+                <em>{t(`${diskGb(x.used)} von ${diskGb(x.total)} · ${diskGb(x.free)} frei`, `${diskGb(x.used)} of ${diskGb(x.total)} · ${diskGb(x.free)} free`)}</em>
               </div>
               <i className="set-bar is-level">
                 <i style={{ width: `${Math.min(100, (x.used / x.total) * 100)}%` }} />
@@ -131,8 +132,8 @@ function PartDetails({ part }: { part: Part }) {
                 {grew === undefined
                   ? t('Wachstum: nach dem nächsten Check.', 'Growth: after the next check.')
                   : t(
-                      `${grew >= 0 ? '+' : '−'}${gb(Math.abs(grew))} seit letztem Check`,
-                      `${grew >= 0 ? '+' : '−'}${gb(Math.abs(grew))} since last check`,
+                      `${grew >= 0 ? '+' : '−'}${diskGb(Math.abs(grew))} seit letztem Check`,
+                      `${grew >= 0 ? '+' : '−'}${diskGb(Math.abs(grew))} since last check`,
                     )}
               </span>
             </div>
@@ -144,8 +145,8 @@ function PartDetails({ part }: { part: Part }) {
             {d.topPaths.map((p) => (
               <div key={p.path} className="sys-proc">
                 <strong>{p.path}</strong>
-                <span>{p.deltaBytes == null ? '' : `${p.deltaBytes >= 0 ? '+' : '−'}${gb(Math.abs(p.deltaBytes))}`}</span>
-                <em>{gb(p.bytes)}</em>
+                <span>{p.deltaBytes == null ? '' : `${p.deltaBytes >= 0 ? '+' : '−'}${diskGb(Math.abs(p.deltaBytes))}`}</span>
+                <em>{diskGb(p.bytes)}</em>
               </div>
             ))}
           </div>
@@ -173,9 +174,9 @@ function SystemView({ first, system }: { first: Part; system: Exclude<SystemStat
       id: 'disk',
       label: t('Platte frei', 'Disk free'),
       total: s?.disk
-        ? `/ ${gb(s.disk.total)}${s.disk.usedDeltaBytes != null ? ` · ${s.disk.usedDeltaBytes >= 0 ? '+' : '−'}${gb(Math.abs(s.disk.usedDeltaBytes))}` : ''}`
+        ? `/ ${diskGb(s.disk.total)}${s.disk.usedDeltaBytes != null ? ` · ${s.disk.usedDeltaBytes >= 0 ? '+' : '−'}${diskGb(Math.abs(s.disk.usedDeltaBytes))}` : ''}`
         : '',
-      value: s?.disk ? gb(s.disk.free) : `${Math.round(100 - system.disk)} %`,
+      value: s?.disk ? diskGb(s.disk.free) : `${Math.round(100 - system.disk)} %`,
       points: s?.diskUsed ?? [],
     },
   ];

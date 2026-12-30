@@ -34,6 +34,7 @@ describe("buildHudSystemPayload", () => {
         ramPercent: 50,
         ramTotalBytes: 16777216000,
         ramUsedBytes: 8388608000,
+        ramAvailableBytes: 7549747200,
         diskPercent: 42,
         uptimeSeconds: 45 * 86400 + 3 * 3600,
         hostname: "terramaster",
@@ -68,6 +69,7 @@ describe("buildHudSystemPayload", () => {
     assert.equal(part.host, "terramaster");
     assert.equal(part.uptimeSec, 45 * 86400 + 3 * 3600);
     assert.equal(part.cpu.cores, 4);
+    assert.equal(part.memory.available, 7549747200);
     assert.deepEqual(
       part.disks.map((d) => d.mount),
       ["/", "/data"],

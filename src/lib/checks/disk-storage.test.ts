@@ -12,6 +12,7 @@ import {
   parseDiskUsageProbe,
   parseDuLines,
   parseTmpfsAlerts,
+  DISK_USAGE_CMD,
 } from "./disk-storage";
 
 const REAL_DF = `Filesystem      Size  Used Avail Use% Mounted on
@@ -139,6 +140,7 @@ describe("parseDuLines", () => {
       status: "missing",
     });
     assert.equal(rows.find((r) => r.path === "/var/lib/containerd")?.status, "timeout");
+    assert.equal(parseDuLines("DU\t/root\terror\n")[0]?.status, "error");
   });
 });
 
@@ -156,8 +158,35 @@ describe("applyDiskUsageDelta", () => {
     assert.equal(snap.mounts.find((m) => m.mountedOn === "/")?.usedDeltaBytes, 2247510220);
     assert.equal(snap.paths.find((p) => p.path === "/backups")?.deltaBytes, 5899345920);
     assert.equal(snap.topBySize[0]?.path, "/data");
+    assert.equal(snap.topBySize.some((p) => p.path === "/"), false);
+    assert.equal(snap.topByGrowth[0]?.path, "/backups");
     assert.equal(formatGb(972944875520), "906 GB");
     assert.equal(formatGbDelta(2147483648), "+2.0 GB");
+  });
+
+  it("ranks growth by positive delta and ignores shrinking paths", () => {
+    const current = parseDiskUsageProbe(DF_BYTES);
+    const snap = applyDiskUsageDelta(
+      current,
+      {
+        paths: [
+          { path: "/backups", bytes: 80000000000 },
+          { path: "/data", bytes: 1485384650998 },
+        ],
+      },
+      "2026-12-30T18:00:00.000Z",
+    );
+    assert.equal(snap.topByGrowth[0]?.path, "/backups");
+    assert.equal(snap.topByGrowth.some((p) => p.path === "/data"), false);
+  });
+});
+
+describe("DISK_USAGE_CMD", () => {
+  it("requires mktemp and records du failure instead of a partial total", () => {
+    assert.equal(DISK_USAGE_CMD.includes("/tmp/sg-du-"), false);
+    assert.equal(DISK_USAGE_CMD.includes("mktemp -d"), true);
+    assert.equal(DISK_USAGE_CMD.includes("df -B1 -P"), true);
+    assert.equal(DISK_USAGE_CMD.includes('"$rc" -eq 0'), true);
   });
 });
 

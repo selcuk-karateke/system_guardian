@@ -55,6 +55,7 @@ function parseMemPercent(freeOut: string): {
   swap: number;
   ramTotalBytes: number;
   ramUsedBytes: number;
+  ramAvailableBytes: number;
 } {
   const lines = freeOut.trim().split("\n");
   const mem = lines.find((l) => l.startsWith("Mem:"));
@@ -63,13 +64,16 @@ function parseMemPercent(freeOut: string): {
   let swapPct = 0;
   let ramTotalBytes = 0;
   let ramUsedBytes = 0;
+  let ramAvailableBytes = 0;
   if (mem) {
     const parts = mem.split(/\s+/).filter(Boolean);
     const total = parseInt(parts[1]!, 10);
     const used = parseInt(parts[2]!, 10);
+    const available = parseInt(parts[6] ?? "", 10);
     if (total) ram = Math.round((used / total) * 100);
     if (Number.isFinite(total)) ramTotalBytes = total;
     if (Number.isFinite(used)) ramUsedBytes = used;
+    if (Number.isFinite(available)) ramAvailableBytes = available;
   }
   if (swap) {
     const parts = swap.split(/\s+/).filter(Boolean);
@@ -77,7 +81,7 @@ function parseMemPercent(freeOut: string): {
     const used = parseInt(parts[2]!, 10);
     if (total) swapPct = Math.round((used / total) * 100);
   }
-  return { ram, swap: swapPct, ramTotalBytes, ramUsedBytes };
+  return { ram, swap: swapPct, ramTotalBytes, ramUsedBytes, ramAvailableBytes };
 }
 
 async function loadPreviousDiskUsage(serverId: string): Promise<{
@@ -92,20 +96,23 @@ async function loadPreviousDiskUsage(serverId: string): Promise<{
   previousAt: string | null;
 }> {
   try {
-    const [row] = await db
+    const rows = await db
       .select({ data: checkRuns.data, createdAt: checkRuns.createdAt })
       .from(checkRuns)
       .where(
         and(eq(checkRuns.serverId, serverId), eq(checkRuns.module, "server_health")),
       )
       .orderBy(desc(checkRuns.createdAt))
-      .limit(1);
-    if (!row) return { snapshot: null, previousAt: null };
-    const data = row.data as { diskUsage?: DiskUsageSnapshot };
-    return {
-      snapshot: data.diskUsage ?? null,
-      previousAt: row.createdAt?.toISOString() ?? null,
-    };
+      .limit(20);
+    for (const row of rows) {
+      const data = row.data as { diskUsage?: DiskUsageSnapshot | null };
+      if (!data.diskUsage) continue;
+      return {
+        snapshot: data.diskUsage,
+        previousAt: row.createdAt?.toISOString() ?? null,
+      };
+    }
+    return { snapshot: null, previousAt: null };
   } catch {
     return { snapshot: null, previousAt: null };
   }
@@ -160,7 +167,36 @@ function parseUptimeSeconds(uptimeOut: string): number {
   return days * 86400 + hours * 3600 + mins * 60;
 }
 
+const healthCheckTail = new Map<string, Promise<void>>();
+
+async function withServerHealthLock<T>(
+  serverId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const prev = healthCheckTail.get(serverId) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  healthCheckTail.set(
+    serverId,
+    prev.then(() => gate),
+  );
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
 export async function runServerHealthCheck(
+  serverId: string,
+): Promise<CheckResult> {
+  return withServerHealthLock(serverId, () => runServerHealthCheckUnlocked(serverId));
+}
+
+async function runServerHealthCheckUnlocked(
   serverId: string,
 ): Promise<CheckResult> {
   const ssh = await getSshClient(serverId);
@@ -190,7 +226,11 @@ export async function runServerHealthCheck(
     ssh.exec(HOST_NETWORK_CMD),
     ssh
       .exec(DISK_USAGE_CMD, DISK_USAGE_SSH_TIMEOUT_MS)
-      .catch(() => ({ stdout: "", stderr: "", code: 1 })),
+      .catch((err: unknown) => ({
+        stdout: "",
+        stderr: err instanceof Error ? err.message : "disk usage probe failed",
+        code: 1,
+      })),
     sampleHostEgress(serverId, ssh).catch(() => null),
   ]);
 
@@ -211,6 +251,10 @@ export async function runServerHealthCheck(
     probed.mounts.length || probed.paths.length
       ? applyDiskUsageDelta(probed, previousDisk.snapshot, previousDisk.previousAt)
       : null;
+  const diskUsageError = diskUsage
+    ? null
+    : diskUsageOut.stderr ||
+      (diskUsageOut.code ? `disk usage probe exit ${diskUsageOut.code}` : "disk usage probe returned no mounts or paths");
   const filesystems = mergeMountBytes(filesystemsHuman, diskUsage);
 
   const loadParts = loadavg.stdout.trim().split(/\s+/);
@@ -229,6 +273,7 @@ export async function runServerHealthCheck(
     swap,
     ramTotalBytes,
     ramUsedBytes,
+    ramAvailableBytes,
   } = parseMemPercent(free.stdout);
   const ram = agentHost?.ramPercent ?? ramSsh;
   const { percent: diskSsh, mount: diskMount } = parseDiskMax(df.stdout);
@@ -366,6 +411,7 @@ export async function runServerHealthCheck(
       ramPercent: ram,
       ramTotalBytes,
       ramUsedBytes,
+      ramAvailableBytes,
       swapPercent: swap,
       diskPercent: disk,
       loadAvg: [loadAvg1, loadAvg5, loadAvg15],
@@ -392,6 +438,7 @@ export async function runServerHealthCheck(
       securityUpdates: inventory.securityUpdates,
       filesystems,
       diskUsage,
+      diskUsageError,
       diskTemps,
       interfaces,
     },

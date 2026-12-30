@@ -58,6 +58,7 @@ export type HudHealthData = {
   ramPercent?: number;
   ramTotalBytes?: number;
   ramUsedBytes?: number;
+  ramAvailableBytes?: number;
   diskPercent?: number;
   uptimeSeconds?: number;
   hostname?: string | null;
@@ -181,6 +182,7 @@ export function buildHudSystemPayload(input: {
     asNumber(health?.cpuCores) ?? asNumber(metrics?.cpuCores) ?? 0;
   const ramTotal = asNumber(health?.ramTotalBytes);
   const ramUsed = asNumber(health?.ramUsedBytes);
+  const ramAvailable = asNumber(health?.ramAvailableBytes);
   const topPaths = (health?.diskUsage?.topBySize ?? [])
     .filter((p) => p.bytes != null)
     .slice(0, 8)
@@ -220,8 +222,13 @@ export function buildHudSystemPayload(input: {
     memory: {
       ...(ramTotal != null ? { total: ramTotal } : {}),
       ...(ramUsed != null ? { used: ramUsed } : {}),
+      ...(ramAvailable != null
+        ? { available: ramAvailable }
+        : ramTotal != null && ramUsed != null
+          ? { available: Math.max(0, ramTotal - ramUsed) }
+          : {}),
       ...(ramTotal != null && ramUsed != null
-        ? { available: Math.max(0, ramTotal - ramUsed), free: Math.max(0, ramTotal - ramUsed) }
+        ? { free: Math.max(0, ramTotal - ramUsed) }
         : {}),
     },
     disks,

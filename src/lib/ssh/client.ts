@@ -45,27 +45,41 @@ export class RealSshClient implements SshClient {
   async exec(command: string, timeoutMs = 30000): Promise<SshExecResult> {
     const client = await this.connect();
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error(`SSH timeout: ${command}`)),
-        timeoutMs,
-      );
-      client.exec(command, (err, stream) => {
+      let stream: { close: () => void } | null = null;
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          stream?.close();
+        } catch {
+          /* channel already gone */
+        }
+        reject(new Error(`SSH timeout: ${command}`));
+      }, timeoutMs);
+      client.exec(command, (err, nextStream) => {
         if (err) {
           clearTimeout(timer);
-          reject(err);
+          if (!settled) {
+            settled = true;
+            reject(err);
+          }
           return;
         }
+        stream = nextStream;
         let stdout = "";
         let stderr = "";
-        stream
+        nextStream
           .on("close", (code: number) => {
             clearTimeout(timer);
+            if (settled) return;
+            settled = true;
             resolve({ stdout, stderr, code: code ?? 0 });
           })
           .on("data", (d: Buffer) => {
             stdout += d.toString();
           });
-        stream.stderr?.on("data", (d: Buffer) => {
+        nextStream.stderr?.on("data", (d: Buffer) => {
           stderr += d.toString();
         });
       });

@@ -219,7 +219,7 @@ export type DfMountBytes = {
   mountedOn: string;
 };
 
-export type DuPathStatus = "ok" | "missing" | "timeout";
+export type DuPathStatus = "ok" | "missing" | "timeout" | "error";
 
 export type DuPathUsage = {
   path: string;
@@ -249,10 +249,9 @@ export type DiskUsageSnapshot = {
  * Per-path `timeout` so a slow `/backups` walk cannot hang the 15-minute run.
  */
 export const DISK_USAGE_CMD = `echo SG_DISK_USAGE
-df -B1P 2>/dev/null || df -B1
+df -B1 -P 2>/dev/null || df -B1
 echo SG_DU
-tmpdir=$(mktemp -d 2>/dev/null || echo /tmp/sg-du-$$)
-mkdir -p "$tmpdir"
+tmpdir=$(mktemp -d 2>/dev/null) || exit 0
 i=0
 for p in ${DISK_USAGE_PATHS.map((p) => `'${p}'`).join(" ")}; do
   i=$((i+1))
@@ -261,16 +260,30 @@ for p in ${DISK_USAGE_PATHS.map((p) => `'${p}'`).join(" ")}; do
       printf 'DU\\t%s\\tmissing\\n' "$p"
       exit 0
     fi
-    bytes=""
-    if command -v timeout >/dev/null 2>&1; then
-      bytes=$(timeout ${DISK_USAGE_DU_TIMEOUT_SEC} du -xsb "$p" 2>/dev/null | awk 'NR==1{print $1}')
-    else
-      bytes=$(du -xsb "$p" 2>/dev/null | awk 'NR==1{print $1}')
-    fi
-    if [ -n "$bytes" ]; then
+    run_du() {
+      if command -v timeout >/dev/null 2>&1; then
+        timeout ${DISK_USAGE_DU_TIMEOUT_SEC} du -xsb "$p" 2>/dev/null
+        return $?
+      fi
+      du -xsb "$p" 2>/dev/null &
+      du_pid=$!
+      ( sleep ${DISK_USAGE_DU_TIMEOUT_SEC}; kill "$du_pid" 2>/dev/null ) &
+      killer=$!
+      wait "$du_pid"
+      rc=$?
+      kill "$killer" 2>/dev/null || true
+      wait "$killer" 2>/dev/null || true
+      return $rc
+    }
+    out=$(run_du)
+    rc=$?
+    bytes=$(printf '%s\\n' "$out" | awk 'NR==1{print $1}')
+    if [ "$rc" -eq 0 ] && [ -n "$bytes" ]; then
       printf 'DU\\t%s\\t%s\\n' "$p" "$bytes"
-    else
+    elif [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] || [ "$rc" -eq 143 ]; then
       printf 'DU\\t%s\\ttimeout\\n' "$p"
+    else
+      printf 'DU\\t%s\\terror\\n' "$p"
     fi
   ) > "$tmpdir/$i" &
 done
@@ -334,6 +347,10 @@ export function parseDuLines(out: string): DuPathUsage[] {
       rows.push({ path, bytes: null, status: "timeout" });
       continue;
     }
+    if (raw === "error") {
+      rows.push({ path, bytes: null, status: "error" });
+      continue;
+    }
     const bytes = parseInt(raw, 10);
     if (!Number.isFinite(bytes) || bytes < 0) {
       rows.push({ path, bytes: null, status: "timeout" });
@@ -393,15 +410,13 @@ export function applyDiskUsageDelta(
     };
   });
 
-  const ranked = paths.filter((p) => p.bytes != null);
+  const ranked = paths.filter((p) => p.bytes != null && p.path !== "/");
   const topBySize = [...ranked].sort(
     (a, b) => (b.bytes ?? 0) - (a.bytes ?? 0),
   );
   const topByGrowth = [...ranked]
-    .filter((p) => p.deltaBytes != null)
-    .sort(
-      (a, b) => Math.abs(b.deltaBytes ?? 0) - Math.abs(a.deltaBytes ?? 0),
-    );
+    .filter((p) => (p.deltaBytes ?? 0) > 0)
+    .sort((a, b) => (b.deltaBytes ?? 0) - (a.deltaBytes ?? 0));
 
   return { mounts, paths, topBySize, topByGrowth, previousAt };
 }
