@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  applyDiskUsageDelta,
+  formatGb,
+  formatGbDelta,
   listBlockFilesystems,
+  parseDfBytes,
   parseDfMounts,
   parseDiskMax,
   parseDiskTemps,
+  parseDiskUsageProbe,
+  parseDuLines,
   parseTmpfsAlerts,
 } from "./disk-storage";
 
@@ -85,3 +91,73 @@ DISK	nvme1n1	38
     ]);
   });
 });
+
+const DF_BYTES = `SG_DISK_USAGE
+Filesystem       1B-blocks         Used    Available Use% Mounted on
+udev             33285996544            0  33285996544   0% /dev
+tmpfs             6754992128      5033164   6749958964   1% /run
+/dev/md2        972944875520 572247510220 352187318272  62% /
+tmpfs            34359738368  34342961152      1887436 100% /tmp
+/dev/md1          1031798784    156237824    827326464  16% /boot
+overlay         972944875520 572247510220 352187318272  62% /var/lib/docker/rootfs/overlayfs/abc
+/dev/dm-0     10000831348736 1200099761848 8800731586888  12% /mnt/storage
+SG_DU
+DU	/	572247510220
+DU	/backups	85899345920
+DU	/backups/daily	53687091200
+DU	/backups/.staging	missing
+DU	/var/lib/containerd	timeout
+DU	/var/lib/docker	32212254720
+DU	/root	12884901888
+DU	/data	1385384650998
+`;
+
+describe("parseDfBytes", () => {
+  it("parses df -B1 byte columns and skips virtual mounts for block list", () => {
+    const rows = parseDfBytes(DF_BYTES);
+    const root = rows.find((r) => r.mountedOn === "/");
+    assert.equal(root?.sizeBytes, 972944875520);
+    assert.equal(root?.usedBytes, 572247510220);
+    assert.equal(root?.availBytes, 352187318272);
+    assert.equal(root?.usePercent, 62);
+    const probe = parseDiskUsageProbe(DF_BYTES);
+    assert.deepEqual(
+      probe.mounts.map((m) => m.mountedOn),
+      ["/", "/boot", "/mnt/storage"],
+    );
+  });
+});
+
+describe("parseDuLines", () => {
+  it("parses parent du bytes, missing paths, and timeouts", () => {
+    const rows = parseDuLines(DF_BYTES);
+    assert.equal(rows.find((r) => r.path === "/")?.bytes, 572247510220);
+    assert.equal(rows.find((r) => r.path === "/backups")?.status, "ok");
+    assert.deepEqual(rows.find((r) => r.path === "/backups/.staging"), {
+      path: "/backups/.staging",
+      bytes: null,
+      status: "missing",
+    });
+    assert.equal(rows.find((r) => r.path === "/var/lib/containerd")?.status, "timeout");
+  });
+});
+
+describe("applyDiskUsageDelta", () => {
+  it("computes growth versus the previous run and ranks by size", () => {
+    const current = parseDiskUsageProbe(DF_BYTES);
+    const snap = applyDiskUsageDelta(
+      current,
+      {
+        mounts: [{ mountedOn: "/", usedBytes: 570000000000, availBytes: 354434828492 }],
+        paths: [{ path: "/backups", bytes: 80000000000 }],
+      },
+      "2026-12-30T18:00:00.000Z",
+    );
+    assert.equal(snap.mounts.find((m) => m.mountedOn === "/")?.usedDeltaBytes, 2247510220);
+    assert.equal(snap.paths.find((p) => p.path === "/backups")?.deltaBytes, 5899345920);
+    assert.equal(snap.topBySize[0]?.path, "/data");
+    assert.equal(formatGb(972944875520), "906 GB");
+    assert.equal(formatGbDelta(2147483648), "+2.0 GB");
+  });
+});
+

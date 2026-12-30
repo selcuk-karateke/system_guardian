@@ -7,6 +7,11 @@ export type DfMount = {
   avail: string;
   usePercent: number;
   mountedOn: string;
+  sizeBytes?: number;
+  usedBytes?: number;
+  availBytes?: number;
+  usedDeltaBytes?: number | null;
+  availDeltaBytes?: number | null;
 };
 
 export type DiskTemp = {
@@ -189,3 +194,241 @@ export function parseDiskTemps(out: string): DiskTemp[] {
 
 export const DISK_TEMP_WARN_C = 50;
 export const DISK_TEMP_CRIT_C = 60;
+
+/** Fixed parent paths for `du`. Children are not listed (hardlinks inflate sums). */
+export const DISK_USAGE_PATHS = [
+  "/",
+  "/backups",
+  "/backups/daily",
+  "/backups/.staging",
+  "/var/lib/containerd",
+  "/var/lib/docker",
+  "/root",
+  "/data",
+] as const;
+
+export const DISK_USAGE_DU_TIMEOUT_SEC = 4;
+export const DISK_USAGE_SSH_TIMEOUT_MS = 25_000;
+
+export type DfMountBytes = {
+  filesystem: string;
+  sizeBytes: number;
+  usedBytes: number;
+  availBytes: number;
+  usePercent: number;
+  mountedOn: string;
+};
+
+export type DuPathStatus = "ok" | "missing" | "timeout";
+
+export type DuPathUsage = {
+  path: string;
+  bytes: number | null;
+  status: DuPathStatus;
+};
+
+export type DiskMountUsage = DfMountBytes & {
+  usedDeltaBytes: number | null;
+  availDeltaBytes: number | null;
+};
+
+export type DiskPathUsage = DuPathUsage & {
+  deltaBytes: number | null;
+};
+
+export type DiskUsageSnapshot = {
+  mounts: DiskMountUsage[];
+  paths: DiskPathUsage[];
+  topBySize: DiskPathUsage[];
+  topByGrowth: DiskPathUsage[];
+  previousAt: string | null;
+};
+
+/**
+ * Marker probe: `df -B1` plus parent `du -sb` on a few fixed paths.
+ * Per-path `timeout` so a slow `/backups` walk cannot hang the 15-minute run.
+ */
+export const DISK_USAGE_CMD = `echo SG_DISK_USAGE
+df -B1P 2>/dev/null || df -B1
+echo SG_DU
+tmpdir=$(mktemp -d 2>/dev/null || echo /tmp/sg-du-$$)
+mkdir -p "$tmpdir"
+i=0
+for p in ${DISK_USAGE_PATHS.map((p) => `'${p}'`).join(" ")}; do
+  i=$((i+1))
+  (
+    if [ ! -e "$p" ]; then
+      printf 'DU\\t%s\\tmissing\\n' "$p"
+      exit 0
+    fi
+    bytes=""
+    if command -v timeout >/dev/null 2>&1; then
+      bytes=$(timeout ${DISK_USAGE_DU_TIMEOUT_SEC} du -xsb "$p" 2>/dev/null | awk 'NR==1{print $1}')
+    else
+      bytes=$(du -xsb "$p" 2>/dev/null | awk 'NR==1{print $1}')
+    fi
+    if [ -n "$bytes" ]; then
+      printf 'DU\\t%s\\t%s\\n' "$p" "$bytes"
+    else
+      printf 'DU\\t%s\\ttimeout\\n' "$p"
+    fi
+  ) > "$tmpdir/$i" &
+done
+wait
+for f in "$tmpdir"/*; do
+  [ -f "$f" ] && cat "$f"
+done
+rm -rf "$tmpdir"`;
+
+/** Parse `df -B1` / `df -B1P` rows (byte columns). */
+export function parseDfBytes(dfOut: string): DfMountBytes[] {
+  const rows: DfMountBytes[] = [];
+  for (const line of dfOut.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || /^Filesystem\b/i.test(trimmed)) continue;
+    if (trimmed === "SG_DISK_USAGE" || trimmed === "SG_DU") continue;
+    if (trimmed.startsWith("DU\t") || trimmed.startsWith("DU ")) continue;
+    const parts = trimmed.split(/\s+/);
+    if (parts.length < 6) continue;
+    const use = parts[4]?.match(/^(\d+)%$/);
+    if (!use) continue;
+    const sizeBytes = parseInt(parts[1]!, 10);
+    const usedBytes = parseInt(parts[2]!, 10);
+    const availBytes = parseInt(parts[3]!, 10);
+    if (![sizeBytes, usedBytes, availBytes].every((n) => Number.isFinite(n))) {
+      continue;
+    }
+    rows.push({
+      filesystem: parts[0]!,
+      sizeBytes,
+      usedBytes,
+      availBytes,
+      usePercent: parseInt(use[1]!, 10),
+      mountedOn: parts.slice(5).join(" "),
+    });
+  }
+  return rows;
+}
+
+export function listBlockFilesystemsBytes(dfOut: string): DfMountBytes[] {
+  return parseDfBytes(dfOut).filter(
+    (r) => !isVirtualFs(r.filesystem) && isRealBlockFs(r.filesystem),
+  );
+}
+
+/** Parse `DU\\tpath\\tbytes|missing|timeout` lines from the SG_DISK_USAGE probe. */
+export function parseDuLines(out: string): DuPathUsage[] {
+  const rows: DuPathUsage[] = [];
+  for (const line of out.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("DU")) continue;
+    const parts = trimmed.split(/\t/);
+    const path = (parts[1] ?? "").trim();
+    if (!path) continue;
+    const raw = (parts[2] ?? "").trim();
+    if (!raw || raw === "missing") {
+      rows.push({ path, bytes: null, status: "missing" });
+      continue;
+    }
+    if (raw === "timeout" || raw === "na" || raw === "-") {
+      rows.push({ path, bytes: null, status: "timeout" });
+      continue;
+    }
+    const bytes = parseInt(raw, 10);
+    if (!Number.isFinite(bytes) || bytes < 0) {
+      rows.push({ path, bytes: null, status: "timeout" });
+      continue;
+    }
+    rows.push({ path, bytes, status: "ok" });
+  }
+  return rows;
+}
+
+export function parseDiskUsageProbe(out: string): {
+  mounts: DfMountBytes[];
+  paths: DuPathUsage[];
+} {
+  return {
+    mounts: listBlockFilesystemsBytes(out),
+    paths: parseDuLines(out),
+  };
+}
+
+function deltaOrNull(
+  current: number | null | undefined,
+  previous: number | null | undefined,
+): number | null {
+  if (current == null || previous == null) return null;
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) return null;
+  return current - previous;
+}
+
+export function applyDiskUsageDelta(
+  current: { mounts: DfMountBytes[]; paths: DuPathUsage[] },
+  previous: {
+    mounts?: Array<{ mountedOn: string; usedBytes?: number; availBytes?: number }>;
+    paths?: Array<{ path: string; bytes?: number | null }>;
+  } | null,
+  previousAt: string | null,
+): DiskUsageSnapshot {
+  const prevMounts = new Map(
+    (previous?.mounts ?? []).map((m) => [m.mountedOn, m]),
+  );
+  const prevPaths = new Map((previous?.paths ?? []).map((p) => [p.path, p]));
+
+  const mounts: DiskMountUsage[] = current.mounts.map((m) => {
+    const prev = prevMounts.get(m.mountedOn);
+    return {
+      ...m,
+      usedDeltaBytes: deltaOrNull(m.usedBytes, prev?.usedBytes),
+      availDeltaBytes: deltaOrNull(m.availBytes, prev?.availBytes),
+    };
+  });
+
+  const paths: DiskPathUsage[] = current.paths.map((p) => {
+    const prev = prevPaths.get(p.path);
+    return {
+      ...p,
+      deltaBytes: deltaOrNull(p.bytes, prev?.bytes ?? null),
+    };
+  });
+
+  const ranked = paths.filter((p) => p.bytes != null);
+  const topBySize = [...ranked].sort(
+    (a, b) => (b.bytes ?? 0) - (a.bytes ?? 0),
+  );
+  const topByGrowth = [...ranked]
+    .filter((p) => p.deltaBytes != null)
+    .sort(
+      (a, b) => Math.abs(b.deltaBytes ?? 0) - Math.abs(a.deltaBytes ?? 0),
+    );
+
+  return { mounts, paths, topBySize, topByGrowth, previousAt };
+}
+
+export function formatGb(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes)) return "—";
+  const gb = bytes / 1024 ** 3;
+  const digits = Math.abs(gb) >= 100 ? 0 : 1;
+  return `${gb.toFixed(digits)} GB`;
+}
+
+export function formatGbDelta(bytes: number | null | undefined): string | null {
+  if (bytes == null || !Number.isFinite(bytes)) return null;
+  if (bytes === 0) return "±0 GB";
+  const sign = bytes > 0 ? "+" : "−";
+  return `${sign}${formatGb(Math.abs(bytes))}`;
+}
+
+export function rootMountUsage(
+  mounts: Array<{ mountedOn: string; sizeBytes: number; usedBytes: number; availBytes: number }>,
+): { mount: string; total: number; free: number; used: number } | null {
+  const root = mounts.find((m) => m.mountedOn === "/") ?? mounts[0];
+  if (!root) return null;
+  return {
+    mount: root.mountedOn,
+    total: root.sizeBytes,
+    free: root.availBytes,
+    used: root.usedBytes,
+  };
+}
