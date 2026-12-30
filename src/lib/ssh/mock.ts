@@ -168,7 +168,34 @@ unit\tsshd\tinactive
   sensors: "Core 0:        +42.0°C\n",
 };
 
+let mockDiskUsageRuns = 0;
+
+function mockDiskUsageFixture(): string {
+  mockDiskUsageRuns += 1;
+  const extra = (mockDiskUsageRuns - 1) * 2_147_483_648;
+  const gib = (n: number) => String(n);
+  return `SG_DISK_USAGE
+Filesystem       1B-blocks         Used    Available Use% Mounted on
+/dev/md0      536870912000 214748364800 322122547200  42% /
+/dev/md1     2199023255552 1385384650998 813638604554  63% /data
+/dev/dm-0    10000000000000 1200000000000 8800000000000  12% /mnt/storage
+tmpfs          34359738368  34342961152      1887436 100% /tmp
+SG_DU
+DU	/	${gib(214748364800 + extra)}
+DU	/backups	${gib(85899345920 + extra)}
+DU	/backups/daily	${gib(53687091200 + extra)}
+DU	/backups/.staging	1073741824
+DU	/var/lib/containerd	21474836480
+DU	/var/lib/docker	32212254720
+DU	/root	12884901888
+DU	/data	1385384650998
+`;
+}
+
 function matchFixture(command: string): string {
+  if (command.includes("SG_DISK_USAGE")) {
+    return mockDiskUsageFixture();
+  }
   if (
     command.includes("docker logs") &&
     command.includes("--since") &&

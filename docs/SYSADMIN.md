@@ -106,7 +106,7 @@ Zwei Batches, zwei Cron-Jobs.
 
 | Modul-ID | Ops-Thema | Kurz was geprüft wird |
 |----------|-----------|------------------------|
-| `server_health` | Host | CPU, RAM, Disk, Load |
+| `server_health` | Host | CPU, RAM, Disk (`df -B1` Mounts in GB, `du` der festen Pfade `/`, `/backups`, `/backups/daily`, `/backups/.staging`, `/var/lib/containerd`, `/var/lib/docker`, `/root`, `/data`, Wachstum seit letztem Lauf), Load |
 | `raid` | Storage | `/proc/mdstat` (abschaltbar: Settings → Ops / `runtime.ops`) |
 | `docker` | Container | Status, Restarts, unerwartete Images |
 | `coolify` | Platform (optional) | Coolify-Core wenn erkannt/API gesetzt; sonst auto-skip |

@@ -10,7 +10,7 @@ import { MetricSummaryCard } from "@/components/dashboard/metric-summary-card";
 import { NetworkInterfacesPanel } from "@/components/dashboard/network-interfaces-panel";
 import { ServerSelect } from "@/components/dashboard/server-select";
 import { ServicesPanel } from "@/components/dashboard/services-panel";
-import type { DfMount, DiskTemp } from "@/lib/checks/disk-storage";
+import type { DfMount, DiskTemp, DiskUsageSnapshot } from "@/lib/checks/disk-storage";
 import type { HostInterface } from "@/lib/checks/host-network";
 import type { ServiceRow } from "@/lib/checks/services";
 import {
@@ -75,10 +75,12 @@ export default async function InfrastructurePage({
     servicesData?.failedUnitNames ?? servicesData?.failedUnits ?? [];
   const healthData = (healthCheck?.data ?? null) as {
     filesystems?: DfMount[];
+    diskUsage?: DiskUsageSnapshot | null;
     diskTemps?: DiskTemp[];
     interfaces?: HostInterface[];
   } | null;
   const filesystems = healthData?.filesystems ?? null;
+  const diskUsage = healthData?.diskUsage ?? null;
   const diskTemps = healthData?.diskTemps ?? null;
   const interfaces = healthData?.interfaces ?? null;
 
@@ -188,6 +190,7 @@ export default async function InfrastructurePage({
       <div className="grid gap-4 lg:grid-cols-2">
         <FilesystemsPanel
           mounts={filesystems}
+          diskUsage={diskUsage}
           checkedAt={healthCheck?.createdAt ?? null}
         />
         <DiskTempsPanel

@@ -20,7 +20,8 @@ interface Proc {
 interface SystemSummary {
   cores: number;
   memory: { total?: number; used?: number };
-  disk: { mount: string; total: number; free: number; used: number } | null;
+  disk: { mount: string; total: number; free: number; used: number; usedDeltaBytes?: number | null } | null;
+  uptimeSec?: number;
   cpu: Point[];
   ram: Point[];
   diskUsed: Point[];
@@ -32,13 +33,15 @@ interface SystemPart {
   uptimeSec: number;
   cpu?: { pct?: number; cores: number; model?: string; load: number[] };
   memory?: { total?: number; used?: number; available?: number; cache?: number; free?: number; swapTotal?: number; swapUsed?: number };
-  disks?: { mount: string; fs: string; total: number; free: number; used: number }[];
+  disks?: { mount: string; fs: string; total: number; free: number; used: number; usedDeltaBytes?: number | null }[];
   diskHistory?: { at: number; used: Record<string, number> }[];
+  topPaths?: { path: string; bytes: number; deltaBytes: number | null }[];
   byCpu?: Proc[];
   byMemory?: Proc[];
 }
 
 const gb = (bytes?: number) => (bytes === undefined ? '—' : bytes >= 1e12 ? `${num(bytes / 1e12, 1)} TB` : `${num(bytes / 1e9, bytes >= 1e11 ? 0 : 1)} GB`);
+const diskGb = (bytes?: number) => (bytes === undefined ? '—' : bytes >= 1024 ** 4 ? `${num(bytes / 1024 ** 4, 1)} TB` : `${num(bytes / 1024 ** 3, bytes >= 100 * 1024 ** 3 ? 0 : 1)} GB`);
 
 function upFor(sec: number) {
   const d = Math.floor(sec / 86400);
@@ -110,33 +113,44 @@ function PartDetails({ part }: { part: Part }) {
     );
   } else if (d && part === 'disk' && d.disks) {
     const past = d.diskHistory?.[0];
-    const days = past ? Math.max(0, (Date.now() - past.at) / 86_400_000) : 0;
     body = (
       <div className="sys-disks">
         {d.disks.map((x) => {
           const before = past?.used[x.mount];
-          const grew = before !== undefined ? x.used - before : undefined;
+          const grew = x.usedDeltaBytes ?? (before !== undefined ? x.used - before : undefined);
           return (
             <div key={x.mount} className="sys-disk">
               <div>
                 <strong>{x.mount}</strong>
                 <span>{x.fs}</span>
-                <em>{t(`${gb(x.used)} von ${gb(x.total)} · ${gb(x.free)} frei`, `${gb(x.used)} of ${gb(x.total)} · ${gb(x.free)} free`)}</em>
+                <em>{t(`${diskGb(x.used)} von ${diskGb(x.total)} · ${diskGb(x.free)} frei`, `${diskGb(x.used)} of ${diskGb(x.total)} · ${diskGb(x.free)} free`)}</em>
               </div>
               <i className="set-bar is-level">
                 <i style={{ width: `${Math.min(100, (x.used / x.total) * 100)}%` }} />
               </i>
-              {d.diskHistory && <span className="sys-grow">
-                {grew === undefined || days < 0.04
-                  ? t('Wachstum: wird stündlich gemessen.', 'Growth: measured every hour.')
+              <span className="sys-grow">
+                {grew === undefined
+                  ? t('Wachstum: nach dem nächsten Check.', 'Growth: after the next check.')
                   : t(
-                      `${grew >= 0 ? '+' : '−'}${gb(Math.abs(grew))} in ${days >= 1 ? `${num(days, 1)} Tagen` : `${Math.round(days * 24)} Stunden`}`,
-                      `${grew >= 0 ? '+' : '−'}${gb(Math.abs(grew))} in ${days >= 1 ? `${num(days, 1)} days` : `${Math.round(days * 24)} hours`}`,
+                      `${grew >= 0 ? '+' : '−'}${diskGb(Math.abs(grew))} seit letztem Check`,
+                      `${grew >= 0 ? '+' : '−'}${diskGb(Math.abs(grew))} since last check`,
                     )}
-              </span>}
+              </span>
             </div>
           );
         })}
+        {d.topPaths?.length ? (
+          <div>
+            <div className="pop-title">{t('Größte Pfade', 'Largest paths')}</div>
+            {d.topPaths.map((p) => (
+              <div key={p.path} className="sys-proc">
+                <strong>{p.path}</strong>
+                <span>{p.deltaBytes == null ? '' : `${p.deltaBytes >= 0 ? '+' : '−'}${diskGb(Math.abs(p.deltaBytes))}`}</span>
+                <em>{diskGb(p.bytes)}</em>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -154,13 +168,15 @@ function SystemView({ first, system }: { first: Part; system: Exclude<SystemStat
   const [part, setPart] = useState<Part>(first);
   const { data: s } = useApi<SystemSummary>('system/summary', undefined, 5_000);
   const cards: { id: Part; label: string; total: string; value: string; points: Point[] }[] = [
-    { id: 'cpu', label: 'CPU', total: s ? t(`${s.cores} Kerne`, `${s.cores} cores`) : '', value: `${Math.round(system.cpu)} %`, points: s?.cpu ?? [] },
+    { id: 'cpu', label: 'CPU', total: s ? t(`${s.cores} Kerne${s.uptimeSec ? ` · ${upFor(s.uptimeSec)}` : ''}`, `${s.cores} cores${s.uptimeSec ? ` · ${upFor(s.uptimeSec)}` : ''}`) : '', value: `${Math.round(system.cpu)} %`, points: s?.cpu ?? [] },
     { id: 'ram', label: t('Arbeitsspeicher', 'Memory used'), total: s?.memory.total ? `/ ${gb(s.memory.total)}` : '', value: gb(s?.memory.used), points: s?.ram ?? [] },
     {
       id: 'disk',
       label: t('Platte frei', 'Disk free'),
-      total: s?.disk ? `/ ${gb(s.disk.total)}` : '',
-      value: s?.disk ? gb(s.disk.free) : `${Math.round(100 - system.disk)} %`,
+      total: s?.disk
+        ? `/ ${diskGb(s.disk.total)}${s.disk.usedDeltaBytes != null ? ` · ${s.disk.usedDeltaBytes >= 0 ? '+' : '−'}${diskGb(Math.abs(s.disk.usedDeltaBytes))}` : ''}`
+        : '',
+      value: s?.disk ? diskGb(s.disk.free) : `${Math.round(100 - system.disk)} %`,
       points: s?.diskUsed ?? [],
     },
   ];

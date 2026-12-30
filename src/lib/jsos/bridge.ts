@@ -1,12 +1,19 @@
+import { desc, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/db";
+import { metricsSnapshots } from "@/db/schema";
 import {
   clientAddressFromHeaders,
   requireGatewayIdentity,
 } from "@/lib/access/identity";
 import { requireApiSession } from "@/lib/auth/require-role";
+import type { HudHealthData } from "@/lib/jsos/system-payload";
+import { buildHudSystemPayload } from "@/lib/jsos/system-payload";
 import {
   getGlobalCrisisStage,
+  getLatestCheckByModule,
   getRecentAlerts,
+  getServerOverview,
   getServersWithStatus,
 } from "@/lib/dashboard-data";
 import { hudRuntimeStatus } from "@/lib/hud/proxy";
@@ -737,27 +744,29 @@ export async function handleJsosGet(
       if (snapshot.system && "available" in snapshot.system) {
         return jsonError("Host-Messwerte nicht verfügbar", 503);
       }
-      if (path === "system/summary") {
-        return NextResponse.json({
-          cores: 0,
-          memory: {},
-          disk: null,
-          cpu: [],
-          ram: [],
-          diskUsed: [],
-        });
-      }
-      return NextResponse.json({
+      const overview = await getServerOverview();
+      const serverId = overview.server?.id;
+      const healthCheck = serverId
+        ? await getLatestCheckByModule("server_health", serverId)
+        : undefined;
+      const history = serverId
+        ? await db
+            .select()
+            .from(metricsSnapshots)
+            .where(eq(metricsSnapshots.serverId, serverId))
+            .orderBy(desc(metricsSnapshots.createdAt))
+            .limit(60)
+        : [];
+      const payload = buildHudSystemPayload({
         host: snapshot.system.node,
-        uptimeSec: 0,
-        cpu: {
-          pct: snapshot.system.cpu,
-          cores: 0,
-          load: [0, 0, 0],
-        },
-        memory: {},
-        disks: [],
+        health: (healthCheck?.data ?? null) as HudHealthData | null,
+        metrics: overview.metrics ?? null,
+        history,
       });
+      if (path === "system/summary") {
+        return NextResponse.json(payload.summary);
+      }
+      return NextResponse.json(payload.part);
     }
     if (path === "maintenance") {
       return NextResponse.json({

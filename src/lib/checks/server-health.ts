@@ -1,15 +1,23 @@
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { metricsSnapshots } from "@/db/schema";
+import { checkRuns, metricsSnapshots } from "@/db/schema";
 import { THRESHOLDS } from "@/lib/config";
 import { getSshClient } from "@/lib/ssh";
 import {
+  applyDiskUsageDelta,
   DISK_TEMP_CMD,
   DISK_TEMP_CRIT_C,
   DISK_TEMP_WARN_C,
+  DISK_USAGE_CMD,
+  DISK_USAGE_SSH_TIMEOUT_MS,
+  formatGb,
   listBlockFilesystems,
   parseDiskMax,
   parseDiskTemps,
+  parseDiskUsageProbe,
   parseTmpfsAlerts,
+  type DiskUsageSnapshot,
+  type DfMount,
 } from "./disk-storage";
 import {
   formatTopTalkerLine,
@@ -29,24 +37,43 @@ import type { AlertInput, CheckResult } from "./types";
 
 export type { DfMount, DiskTemp } from "./disk-storage";
 export {
+  applyDiskUsageDelta,
+  formatGb,
+  formatGbDelta,
   listBlockFilesystems,
+  parseDfBytes,
   parseDfMounts,
   parseDiskMax,
   parseDiskTemps,
+  parseDiskUsageProbe,
+  parseDuLines,
   parseTmpfsAlerts,
 } from "./disk-storage";
 
-function parseMemPercent(freeOut: string): { ram: number; swap: number } {
+function parseMemPercent(freeOut: string): {
+  ram: number;
+  swap: number;
+  ramTotalBytes: number;
+  ramUsedBytes: number;
+  ramAvailableBytes: number;
+} {
   const lines = freeOut.trim().split("\n");
   const mem = lines.find((l) => l.startsWith("Mem:"));
   const swap = lines.find((l) => l.startsWith("Swap:"));
   let ram = 0;
   let swapPct = 0;
+  let ramTotalBytes = 0;
+  let ramUsedBytes = 0;
+  let ramAvailableBytes = 0;
   if (mem) {
     const parts = mem.split(/\s+/).filter(Boolean);
     const total = parseInt(parts[1]!, 10);
     const used = parseInt(parts[2]!, 10);
+    const available = parseInt(parts[6] ?? "", 10);
     if (total) ram = Math.round((used / total) * 100);
+    if (Number.isFinite(total)) ramTotalBytes = total;
+    if (Number.isFinite(used)) ramUsedBytes = used;
+    if (Number.isFinite(available)) ramAvailableBytes = available;
   }
   if (swap) {
     const parts = swap.split(/\s+/).filter(Boolean);
@@ -54,7 +81,81 @@ function parseMemPercent(freeOut: string): { ram: number; swap: number } {
     const used = parseInt(parts[2]!, 10);
     if (total) swapPct = Math.round((used / total) * 100);
   }
-  return { ram, swap: swapPct };
+  return { ram, swap: swapPct, ramTotalBytes, ramUsedBytes, ramAvailableBytes };
+}
+
+async function loadPreviousDiskUsage(serverId: string): Promise<{
+  snapshot: {
+    mounts?: Array<{
+      mountedOn: string;
+      usedBytes?: number;
+      availBytes?: number;
+    }>;
+    paths?: Array<{ path: string; bytes?: number | null }>;
+  } | null;
+  previousAt: string | null;
+}> {
+  try {
+    const rows = await db
+      .select({ data: checkRuns.data, createdAt: checkRuns.createdAt })
+      .from(checkRuns)
+      .where(
+        and(eq(checkRuns.serverId, serverId), eq(checkRuns.module, "server_health")),
+      )
+      .orderBy(desc(checkRuns.createdAt))
+      .limit(20);
+    for (const row of rows) {
+      const data = row.data as { diskUsage?: DiskUsageSnapshot | null };
+      if (!data.diskUsage) continue;
+      return {
+        snapshot: data.diskUsage,
+        previousAt: row.createdAt?.toISOString() ?? null,
+      };
+    }
+    return { snapshot: null, previousAt: null };
+  } catch {
+    return { snapshot: null, previousAt: null };
+  }
+}
+
+function mergeMountBytes(
+  human: DfMount[],
+  usage: DiskUsageSnapshot | null,
+): DfMount[] {
+  if (!usage?.mounts.length) return human;
+  const byMount = new Map(usage.mounts.map((m) => [m.mountedOn, m]));
+  const merged = human.map((row) => {
+    const bytes = byMount.get(row.mountedOn);
+    if (!bytes) return row;
+    return {
+      ...row,
+      size: formatGb(bytes.sizeBytes),
+      used: formatGb(bytes.usedBytes),
+      avail: formatGb(bytes.availBytes),
+      sizeBytes: bytes.sizeBytes,
+      usedBytes: bytes.usedBytes,
+      availBytes: bytes.availBytes,
+      usedDeltaBytes: bytes.usedDeltaBytes,
+      availDeltaBytes: bytes.availDeltaBytes,
+    };
+  });
+  for (const bytes of usage.mounts) {
+    if (merged.some((m) => m.mountedOn === bytes.mountedOn)) continue;
+    merged.push({
+      filesystem: bytes.filesystem,
+      size: formatGb(bytes.sizeBytes),
+      used: formatGb(bytes.usedBytes),
+      avail: formatGb(bytes.availBytes),
+      usePercent: bytes.usePercent,
+      mountedOn: bytes.mountedOn,
+      sizeBytes: bytes.sizeBytes,
+      usedBytes: bytes.usedBytes,
+      availBytes: bytes.availBytes,
+      usedDeltaBytes: bytes.usedDeltaBytes,
+      availDeltaBytes: bytes.availDeltaBytes,
+    });
+  }
+  return merged;
 }
 
 function parseUptimeSeconds(uptimeOut: string): number {
@@ -66,7 +167,36 @@ function parseUptimeSeconds(uptimeOut: string): number {
   return days * 86400 + hours * 3600 + mins * 60;
 }
 
+const healthCheckTail = new Map<string, Promise<void>>();
+
+async function withServerHealthLock<T>(
+  serverId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const prev = healthCheckTail.get(serverId) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  healthCheckTail.set(
+    serverId,
+    prev.then(() => gate),
+  );
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
 export async function runServerHealthCheck(
+  serverId: string,
+): Promise<CheckResult> {
+  return withServerHealthLock(serverId, () => runServerHealthCheckUnlocked(serverId));
+}
+
+async function runServerHealthCheckUnlocked(
   serverId: string,
 ): Promise<CheckResult> {
   const ssh = await getSshClient(serverId);
@@ -82,6 +212,7 @@ export async function runServerHealthCheck(
     inventoryOut,
     diskTempOut,
     netIfacesOut,
+    diskUsageOut,
     egress,
   ] = await Promise.all([
     ssh.exec("uptime"),
@@ -93,6 +224,13 @@ export async function runServerHealthCheck(
     ssh.exec(HOST_INVENTORY_CMD),
     ssh.exec(DISK_TEMP_CMD),
     ssh.exec(HOST_NETWORK_CMD),
+    ssh
+      .exec(DISK_USAGE_CMD, DISK_USAGE_SSH_TIMEOUT_MS)
+      .catch((err: unknown) => ({
+        stdout: "",
+        stderr: err instanceof Error ? err.message : "disk usage probe failed",
+        code: 1,
+      })),
     sampleHostEgress(serverId, ssh).catch(() => null),
   ]);
 
@@ -104,9 +242,20 @@ export async function runServerHealthCheck(
   }
 
   const inventory = parseHostInventory(inventoryOut.stdout);
-  const filesystems = listBlockFilesystems(df.stdout);
+  const filesystemsHuman = listBlockFilesystems(df.stdout);
   const diskTemps = parseDiskTemps(diskTempOut.stdout);
   const interfaces = parseHostInterfaces(netIfacesOut.stdout);
+  const probed = parseDiskUsageProbe(diskUsageOut.stdout);
+  const previousDisk = await loadPreviousDiskUsage(serverId);
+  const diskUsage =
+    probed.mounts.length || probed.paths.length
+      ? applyDiskUsageDelta(probed, previousDisk.snapshot, previousDisk.previousAt)
+      : null;
+  const diskUsageError = diskUsage
+    ? null
+    : diskUsageOut.stderr ||
+      (diskUsageOut.code ? `disk usage probe exit ${diskUsageOut.code}` : "disk usage probe returned no mounts or paths");
+  const filesystems = mergeMountBytes(filesystemsHuman, diskUsage);
 
   const loadParts = loadavg.stdout.trim().split(/\s+/);
   const cpuCores = Math.max(1, parseInt(nprocOut.stdout.trim(), 10) || 1);
@@ -119,7 +268,13 @@ export async function runServerHealthCheck(
   /** Prefer fresh agent vitals for snapshots / threshold alerts. */
   const effectiveLoadPercent =
     agentHost?.cpuPercent ?? effectiveLoadFromSsh;
-  const { ram: ramSsh, swap } = parseMemPercent(free.stdout);
+  const {
+    ram: ramSsh,
+    swap,
+    ramTotalBytes,
+    ramUsedBytes,
+    ramAvailableBytes,
+  } = parseMemPercent(free.stdout);
   const ram = agentHost?.ramPercent ?? ramSsh;
   const { percent: diskSsh, mount: diskMount } = parseDiskMax(df.stdout);
   const disk = agentHost?.diskPercent ?? diskSsh;
@@ -254,6 +409,9 @@ export async function runServerHealthCheck(
       effectiveLoadPercent,
       cpuCores,
       ramPercent: ram,
+      ramTotalBytes,
+      ramUsedBytes,
+      ramAvailableBytes,
       swapPercent: swap,
       diskPercent: disk,
       loadAvg: [loadAvg1, loadAvg5, loadAvg15],
@@ -279,6 +437,8 @@ export async function runServerHealthCheck(
       updatesAvailable: inventory.updatesAvailable,
       securityUpdates: inventory.securityUpdates,
       filesystems,
+      diskUsage,
+      diskUsageError,
       diskTemps,
       interfaces,
     },
